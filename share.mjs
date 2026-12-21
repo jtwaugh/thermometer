@@ -193,7 +193,7 @@ export function makeShare({store, later, now = () => Date.now() / 1000, sleep = 
     const r = s?.reading, connection = ['off', 'choosing', 'connecting', 'connected', 'lost', 'blocked'].includes(s?.connection) ? s.connection : 'off';
     return {
       connection, name: text(s?.name, 40), units: s?.units === 'F' ? 'F' : 'C', beeper: !!s?.beeper,
-      reading: r && number(r.time) != null ? {time: r.time, battery: number(r.battery), ringing: [1, 2].filter(p => r.ringing?.includes?.(p)), probes: [0, 1].map(i => number(r.probes?.[i]))} : null,
+      reading: r && number(r.time) != null ? {time: r.time, age: number(r.age), battery: number(r.battery), ringing: [1, 2].filter(p => r.ringing?.includes?.(p)), probes: [0, 1].map(i => number(r.probes?.[i]))} : null,
       alarms: [1, 2].map(p => { const a = (Array.isArray(s?.alarms) ? s.alarms : []).find(a => a?.probe === p); return {probe: p, mode: ['off', 'target', 'range', 'other'].includes(a?.mode) ? a.mode : 'off', high: number(a?.high), low: number(a?.low), raw: text(a?.raw, 20)}; }),
     };
   }

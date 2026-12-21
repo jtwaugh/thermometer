@@ -10,7 +10,7 @@ Open <https://thermometer.jtwaugh.com> in Chrome or Edge on a computer or Androi
 
 Click **Share this cook** to follow it from your phone or let friends watch. It needs no account and no Mac app. The computer must stay awake, near the thermometer, with the page open.
 
-- **Your phone:** scan the QR code, or open the page and type the code. That phone can change alarms and settings.
+- **Your phone:** scan the QR code, or open the page and type the code. That phone can change alarms and settings. It shows both probes, one above the other, and how old the reading is. After 30 seconds without a new one, the numbers turn grey and the page says why.
 - **Friends:** send them the link. They can only watch.
 - **Alerts:** tap **Get alerts here** on any device that joined. On an iPhone, first tap Share, then **Add to Home Screen**, open it from there, and join by typing a code.
 
@@ -25,7 +25,7 @@ Sharing runs on Vercel and keeps its files in a [Cloudflare R2](https://develope
 3. On the R2 overview page, choose **Manage** next to **API Tokens** and create a token with **Object Read and Write**, for this bucket only. Copy both keys, because the secret one is shown once.
 4. In the Vercel project, add the environment variables `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`, then deploy again.
 
-R2's free allowance of a million writes a month covers about 1,400 hours of sharing.
+R2's free allowance of a million writes a month covers about 750 hours of sharing with someone following, and 1,400 without.
 
 ## On a Mac, without Chrome
 
