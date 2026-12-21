@@ -7,7 +7,9 @@ let thermometer = Thermometer()
 var server: Server?
 let awake = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Reading the thermometer")
 if serving {
-    do { server = try Server(thermometer) } catch { fatal("Could not start the server: \(error)") }
+    let push = Push()
+    thermometer.onAlert = push.send
+    do { server = try Server(thermometer, push) } catch { fatal("Could not start the server: \(error)") }
 } else {
     if Choice.load().mine == nil { fatal("Choose your thermometer first: run ./dashboard.sh and click Connect thermometer") }
     var count = 0
@@ -24,4 +26,11 @@ thermometer.start()
 UserDefaults.standard.register(defaults: ["NSTreatUnknownArgumentsAsOpen": "NO"])  // or AppKit tries to open "serve" as a file
 NSApplication.shared.setActivationPolicy(.accessory)
 let menu = Menu(thermometer)
+// Stay awake while an alarm is set. Closing a laptop's lid still puts it to sleep.
+var noSleep: NSObjectProtocol?
+let sleepCheck = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { _ in
+    if thermometer.mustStayAwake {
+        if noSleep == nil { noSleep = ProcessInfo.processInfo.beginActivity(options: .idleSystemSleepDisabled, reason: "A thermometer alarm is set") }
+    } else if let a = noSleep { ProcessInfo.processInfo.endActivity(a); noSleep = nil }
+}
 NSApplication.shared.run()

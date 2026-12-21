@@ -22,6 +22,17 @@ ThermoScan shows a thermometer in the menu bar while it runs. Its menu has Disco
 
 The thermometer accepts one connection at a time, so close the phone app and any other copy of the dashboard first. **Disconnect** releases it for the TempPro app, and nothing reconnects until you click Connect.
 
+## Alerts on your phone
+
+Your phone can open the Mac's dashboard from anywhere and get an alert when a probe is 5 °C from its target, when it gets there, when the battery is low, and after a minute without contact.
+
+1. Install [Tailscale](https://tailscale.com/download) on the Mac and the phone, and sign in to both with the same account.
+2. Run `./dashboard.sh phone`. The first time, Tailscale may give you a link to turn on HTTPS.
+3. Open the address it prints on your phone. On an iPhone, tap Share, then **Add to Home Screen**, and open it from there.
+4. Tap **Get alerts here**. A test alert should arrive.
+
+The address works only on your private Tailscale network and only for your login. Alerts go through Apple's or Google's push service, encrypted so that only your phone can read them. The Mac must be on and online. It won't fall asleep by itself while an alarm is set, but closing a laptop's lid still puts it to sleep. `./dashboard.sh phone off` undoes the setup.
+
 ## Tests
 
 `./build.sh` and the hosted build check the Bluetooth promises, and fail if one is broken: the browser's chooser opens only from a click, it asks only for thermometers, only nine known commands are sent, a second thermometer is ignored, and Disconnect stays disconnected.
@@ -46,7 +57,7 @@ They are the only tests of the Mac's real Bluetooth. Nothing tests the browser's
 
 ## How it works
 
-`thermo.swift` is the Mac app and documents the protocol. `alerts.swift` decides when to alert, `check.swift` holds the fakes and checks, and `main.swift` starts it all. `dashboard.html` is the whole page, including its own copy of the protocol for Web Bluetooth.
+`thermo.swift` is the Mac app and documents the protocol. `alerts.swift` decides when to alert, `push.swift` sends alerts to your phone, `check.swift` holds the fakes and checks, and `main.swift` starts it all. `dashboard.html` is the whole page, including its own copy of the protocol for Web Bluetooth.
 
 Two things that are easy to get wrong:
 

@@ -144,7 +144,7 @@ func check() -> Never {
         if h == 9 { w.radio.battery = 18 }
     }
     w.clock.advance(3000)
-    expect("a 12-hour cook sends each alert once", w.alerts, ["3h lostContact", "9h lowBattery", "10h early 1", "11h target 1"])
+    expect("a 12-hour cook sends each alert once, and keeps the Mac awake", w.alerts + ["awake \(w.t.mustStayAwake)"], ["3h lostContact", "9h lowBattery", "10h early 1", "11h target 1", "awake true"])
 
     func alerts(_ events: [AlertEvent]) -> [Alert.Kind] {
         var s = AlertState(), out: [Alert.Kind] = []
@@ -153,5 +153,19 @@ func check() -> Never {
     }
     expect("alerts again for the next thing you cook", alerts([.targets([1: 60])] + [61, 20, 61].map { .reading(probes: [$0, nil], battery: 80) }), [.target, .target])
     expect("Disconnect is not lost contact", alerts([.connected, .lost, .off, .off, .off].map { .tick($0) }), [])
+
+    // The example in RFC 8291, appendix A. A phone drops a wrongly encrypted alert without telling anyone.
+    let sealed = try? encrypt(Data("When I grow up, I want to be a watermelon".utf8),
+        key: unbase64url("BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4")!, auth: unbase64url("BTBZMqHH6r4Tts7J_aSIgg")!,
+        mine: .init(rawRepresentation: unbase64url("yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw")!), salt: unbase64url("DGv6ra1nlYgDCS1FRnbzlw")!)
+    expect("encrypts alerts the way phones expect", sealed.map(base64url), "DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A_yl95bQpu6cVPTpK4Mqgkf1CXztLVBSt2Ks3oZwbuwXPXLWyouBWLVWGNWQexSgSxsj_Qulcy4a-fN")
+
+    let phone = PhoneAccess(address: "mac.example.ts.net", login: "me@example.com"), mac = "127.0.0.1:\(port)"
+    func via(_ host: String, _ login: String?) -> [String: String] { ["host": host, "x-forwarded-for": "100.64.0.2", "tailscale-user-login": login].compactMapValues { $0 } }
+    expect("lets in this Mac and the owner's phone, and nobody else", [
+        allowed(["host": mac], phone), allowed(via(phone.address, phone.login), phone),
+        allowed(via(phone.address, "you@example.com"), phone), allowed(via(phone.address, nil), phone), allowed(via(mac, "you@example.com"), phone),
+        allowed(via(phone.address, phone.login).merging(["origin": "https://evil.example"]) { $1 }, phone), allowed(via(phone.address, phone.login), nil),
+    ], [true, true, false, false, false, false, false])
     exit(failed ? 1 : 0)
 }

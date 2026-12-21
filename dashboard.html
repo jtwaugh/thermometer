@@ -27,7 +27,7 @@ h1 { font-size: 22px; font-weight: 600; margin: 0; }
 header > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 20px; }
 #radio::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 7px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--soft); }
 #radio.on::before { background: var(--rim); box-shadow: none; }
-#disconnect { padding: 3px 12px; font-size: 14px; }
+#disconnect, #alerts { padding: 3px 12px; font-size: 14px; }
 h2 { font-size: 17px; font-weight: 600; margin: 0; }
 .quiet { color: var(--soft); }
 #banner { background: var(--rim); color: var(--on-rim); padding: 9px 18px; border-radius: 8px; display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 54px; }
@@ -109,7 +109,7 @@ table { border-collapse: collapse; font-variant-numeric: tabular-nums; } th, td 
 </head>
 <body>
 <main>
-  <header><h1 id="name">Thermometer</h1><div><span class="quiet" id="info"></span><span class="quiet" id="radio">Bluetooth: off</span><button type="button" class="plain" id="disconnect" hidden>Disconnect</button></div></header>
+  <header><h1 id="name">Thermometer</h1><div><span class="quiet" id="info"></span><span class="quiet" id="radio">Bluetooth: off</span><button type="button" class="plain" id="alerts" hidden>Get alerts here</button><button type="button" class="plain" id="disconnect" hidden>Disconnect</button></div></header>
   <div id="banner" role="status" hidden><span></span><button type="button" id="bannerSnooze">Snooze alarm</button><button type="button" id="connect" hidden>Connect thermometer</button><button type="button" id="different" hidden>Use a different one</button></div>
   <section class="probes" id="probes"></section>
   <section class="flat" id="chart">
@@ -376,6 +376,40 @@ $('panel').oncancel = e => { e.preventDefault(); $('notNow').onclick(); };
 $('backlight').onclick = () => send('backlight', {}, $('deviceSay'), 'Screen lit.');
 $('snooze').onclick = $('bannerSnooze').onclick = () => send('snooze', {}, $('deviceSay'), 'Alarm snoozed.');
 
+// Alerts on this phone, sent by the Mac app even with this page closed. The hosted page has no Mac app, so no alerts.
+let subscription = null;
+const canAlert = () => 'serviceWorker' in navigator && typeof PushManager !== 'undefined' && typeof Notification !== 'undefined';
+const drawAlerts = () => { $('alerts').textContent = subscription ? 'Stop alerts here' : 'Get alerts here'; };
+async function setupAlerts() {
+  document.head.append(el('link', {rel: 'manifest', href: '/manifest.json'}));  // lets an iPhone add this to its Home Screen
+  $('alerts').hidden = false;
+  if (canAlert()) subscription = await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription() ?? null;
+  drawAlerts();
+  if (subscription) await local.post('alerts/on', {...subscription.toJSON(), quiet: true});  // in case the Mac forgot
+}
+$('alerts').onclick = async () => {
+  const say = $('deviceSay'), tell = text => { say.classList.remove('tip'); say.textContent = text; };
+  if (!canAlert()) return tell(/iPhone|iPad|Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints ? 'To get alerts, tap Share, then Add to Home Screen. Open Thermometer from there and tap this again.' : 'This browser can’t show alerts from this address.');
+  $('alerts').disabled = true;
+  try {
+    if (subscription) {
+      const {endpoint} = subscription;
+      await subscription.unsubscribe(); subscription = null;
+      await send('alerts/off', {endpoint}, say, 'Alerts are off on this device.');
+      return;
+    }
+    if (await Notification.requestPermission() !== 'granted') return tell('Alerts are blocked. Allow notifications for this page in your settings.');
+    const {key} = await fetch('/api/alerts/key').then(r => r.json());
+    await navigator.serviceWorker.register('/sw.js');
+    const {pushManager} = await navigator.serviceWorker.ready;
+    await (await pushManager.getSubscription())?.unsubscribe();
+    const made = await pushManager.subscribe({userVisibleOnly: true, applicationServerKey: Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0))});
+    if (await send('alerts/on', made.toJSON(), say, 'Alerts are on. A test alert is on its way.')) subscription = made;
+    else await made.unsubscribe();
+  } catch (e) { tell(`Couldn’t change alerts. (${e.message})`); }
+  finally { $('alerts').disabled = false; drawAlerts(); }
+};
+
 function drawBluetooth() {
   const mac = link === local, c = S.connection, panel = $('panel');
   const using = ['connecting', 'connected', 'lost'].includes(c) || (mac && c === 'choosing');
@@ -499,7 +533,7 @@ async function poll() {
 }
 addEventListener('resize', plot);
 draw();
-pickLink().then(async l => { link = l; for (;;) { await poll(); await new Promise(r => setTimeout(r, 1500)); } });
+pickLink().then(async l => { link = l; if (l === local) setupAlerts().catch(() => {}); for (;;) { await poll(); await new Promise(r => setTimeout(r, 1500)); } });
 </script>
 </body>
 </html>
