@@ -6,5 +6,5 @@
 <key>CFBundleExecutable</key><string>scan</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>LSUIElement</key><true/>
-<key>NSBluetoothAlwaysUsageDescription</key><string>Finds and reads your ThermoPro thermometer.</string>
+<key>NSBluetoothAlwaysUsageDescription</key><string>Connects only to the ThermoPro thermometer you choose. It does not connect to any other device.</string>
 </dict></plist>

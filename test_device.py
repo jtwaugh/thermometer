@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """End-to-end tests against the real thermometer, through the running dashboard service.
 
-  ./test_device.py    takes under a minute, hands-off; it makes the alarm beep briefly
+  ./test_device.py    takes about a minute, hands-off; it makes the alarm beep briefly
   ./test_device.py --range    only the range alarm; you warm probe 1 in your hand, then let go
 
 No mocks: every setting is written over Bluetooth and then read back from the TP920.
@@ -122,6 +122,17 @@ def test_bad_requests_change_nothing():
     assert settings(state()) == before, "settings changed"
 
 
+def test_disconnect_stays_disconnected():
+    assert post("disconnect")["mode"] == "off"
+    end = time.time() + 12
+    while time.time() < end:
+        s = state()
+        assert not s["connected"] and s["mode"] == "off", f"reconnected by itself: {s['mode']}"
+        time.sleep(0.5)
+    post("connect")
+    until(lambda s: s["connected"], 45, "didn't connect again")
+
+
 def test_dashboard_page():
     status, page = call("GET", "/")
     with open(os.path.join(HERE, "dashboard.html"), "rb") as f:
@@ -153,10 +164,12 @@ def test_range_alarm():
 
 def main():
     tests = [test_live_readings, test_units, test_beeper, test_alarms, test_backlight, test_alarm_rings_and_snoozes,
-             test_bad_requests_change_nothing, test_dashboard_page]
+             test_bad_requests_change_nothing, test_dashboard_page, test_disconnect_stays_disconnected]
     if "--range" in sys.argv:
         tests = [test_range_alarm]
     subprocess.run([os.path.join(HERE, "dashboard.sh"), "start"], check=True, stdout=subprocess.DEVNULL)
+    if state()["mode"] != "auto":
+        sys.exit("FAIL  the dashboard isn't connected to a thermometer. Click Connect thermometer there first")
     try:
         saved = settings(until(lambda s: s["connected"] and s.get("reading"), 45, ""))
     except AssertionError:

@@ -4,22 +4,31 @@ A dashboard for the ThermoPro TP920 Bluetooth meat thermometer: live temperature
 
 ## In the browser
 
-Open <https://thermometer.jtwaugh.com> in Chrome or Edge on a computer or Android phone, click **Connect thermometer** and pick the TP920. The page talks to the thermometer directly over Web Bluetooth. Readings stay in the browser. Safari, Firefox and iPhone browsers don't support Web Bluetooth. Brave turns it off by default: enable `brave://flags/#brave-web-bluetooth-api` and relaunch.
+Open <https://thermometer.jtwaugh.com> in Chrome or Edge on a computer or Android phone, click **Connect thermometer** and pick the TP920. Your browser lets the page reach only the thermometer you pick. The page talks to the thermometer directly over Web Bluetooth. Readings stay in the browser. Safari, Firefox and iPhone browsers don't support Web Bluetooth. Brave turns it off by default: enable `brave://flags/#brave-web-bluetooth-api` and relaunch.
 
 ## On a Mac, without Chrome
 
-Needs the Xcode command line tools. macOS asks to allow Bluetooth the first time and after each rebuild.
+Needs the Xcode command line tools. The first time, click **Connect thermometer**, allow Bluetooth, and choose your thermometer from the list. ThermoScan then keeps to that one and ignores any others nearby. macOS allows Bluetooth for a whole app rather than for one device, so that limit is this app's own code.
+
+ThermoScan shows a thermometer in the menu bar while it runs. Its menu has Disconnect, a way to choose a different thermometer, and Quit.
 
 ```bash
 ./dashboard.sh         # build if needed, start, and open http://127.0.0.1:8920
 ./dashboard.sh stop    # release the thermometer
 ./dashboard.sh web     # serve the browser version locally
-./read-temp.sh 5       # print five readings as JSON
+./read-temp.sh 5       # print five readings as JSON, once you have chosen a thermometer
+./make-certificate.sh  # optional, once: stops macOS asking about Bluetooth after every rebuild
 ```
 
-The thermometer accepts one connection at a time, so close the phone app and any other copy of the dashboard first.
+The thermometer accepts one connection at a time, so close the phone app and any other copy of the dashboard first. **Disconnect** releases it for the TempPro app, and nothing reconnects until you click Connect.
 
 ## Tests
+
+`./build.sh` and the hosted build check the Bluetooth promises, and fail if one is broken: the browser's chooser opens only from a click, it asks only for thermometers, only nine known commands are sent, a second thermometer is ignored, and Disconnect stays disconnected. To run them alone:
+
+```bash
+node check_page.mjs    # the page, against a stand-in thermometer
+```
 
 These run against a real thermometer through the Mac app, and restore its settings afterwards. The alarm beeps briefly.
 
@@ -28,7 +37,7 @@ These run against a real thermometer through the Mac app, and restore its settin
 ./test_device.py --range    # range alarms; you warm probe 1 in your hand
 ```
 
-They don't cover the browser's own Bluetooth connection.
+They don't cover the browser's own Bluetooth connection to a real thermometer.
 
 ## How it works
 
