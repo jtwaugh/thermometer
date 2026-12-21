@@ -25,7 +25,7 @@ Sharing runs on Vercel and keeps its files in a [Cloudflare R2](https://develope
 3. On the R2 overview page, choose **Manage** next to **API Tokens** and create a token with **Object Read and Write**, for this bucket only. Copy both keys, because the secret one is shown once.
 4. In the Vercel project, add the environment variables `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`, then deploy again.
 
-R2's free allowance of a million writes a month covers about 1,400 hours of sharing.
+R2's free allowance of a million writes a month covers about 750 hours of sharing with someone following, and 1,400 without.
 
 ## On a Mac, without Chrome
 

@@ -89,7 +89,7 @@ button:focus-visible, input:focus-visible, #table:focus-visible { outline: 3px s
 .head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 20px; margin-bottom: 6px; }
 .head h2 { flex: 1; white-space: nowrap; }
 .legend { display: flex; gap: 18px; font-size: 14px; } .legend span { display: flex; align-items: center; gap: 7px; }
-#plot, #table { position: relative; flex: 1 1 0; min-height: 0; } #plot svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+#plot, #table { position: relative; flex: 1 1 0; min-height: 0; } #plot { touch-action: pan-y; } #plot svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 #table { overflow: auto; }
 #plot text { fill: var(--soft); font: 500 12.5px var(--text); }
 #tip { position: absolute; top: 6px; pointer-events: none; background: var(--enamel); border: 1px solid var(--line); border-radius: 8px; padding: 7px 11px; font-size: 14px; white-space: nowrap; }
@@ -115,6 +115,12 @@ table { border-collapse: collapse; font-variant-numeric: tabular-nums; } th, td 
   #chart { flex: none; height: 300px; order: 1; }
   .seg label span { padding: 5px 11px; }
   .device { gap: 8px 14px; } .device button { padding: 8px 12px; } #deviceSay { flex-basis: 100%; }
+  #banner.ringing { position: sticky; top: 8px; z-index: 1; }
+  /* Someone who can only watch gets no controls, just what the alerts button has to say. */
+  .watching > :not(#deviceSay), .flat:has(> .watching > .tip) { display: none; }
+}
+@media (min-width: 600px) and (max-width: 860px) {  /* a phone on its side, or a small tablet */
+  .probes { grid-template-columns: repeat(2, minmax(0, 1fr)); } .tin { --size: clamp(50px, min(11vw, 20vh), 88px); }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
@@ -265,7 +271,7 @@ const direct = (() => {  // keep in step with thermo.swift, which documents the 
     if (b[0] === TEMPS && d.length >= 15) {
       reading = {time: heard / 1000, battery: d[0], units: d[1] === ON ? 'C' : 'F', ringing: [1, 2].filter(p => d[2] >> (channel(p) - 1) & 1), probes: [decode(d[5], d[6]), decode(d[9], d[10])]};
       readings.push([reading.time, ...reading.probes]); if (readings.length > 30000) readings.splice(0, 5000);  // about 12 hours
-      sendCook();  // from here because browsers slow a hidden page's timers, but not this
+      sendCook(cook?.devices.length ? 2000 : 5000);  // every second reading while someone may be watching; from here because browsers slow a hidden page's timers, but not this
     } else if (waiting && waiting.cmd === b[0] && waiting.start.every((x, i) => d[i] === x)) waiting.done(d);
   }
   // Send a command and wait for the thermometer's own reply, which must begin with the first `echo` bytes sent.
@@ -384,9 +390,9 @@ async function ask(what, me, more = {}) {
 let notice = '';  // why a shared cook ended or couldn't be joined, until the next thing happens
 const shared = (() => {
   const SAID = {off: 'The thermometer was disconnected on the computer', lost: 'The computer lost contact with the thermometer', blocked: 'The computer can’t use Bluetooth right now'};
-  let me = null, rows = [], next = 0, got, role;
+  let me = null, rows = [], next = 0, got, role, giveUp;
   async function read(changes) {
-    const mine = me, asked = Date.now(), o = await ask('read', me, {from: next, changes});
+    const mine = me, asked = Date.now(), o = await Promise.race([ask('read', me, {from: next, changes}), new Promise((_, no) => { giveUp = no; })]);
     if (mine !== me) throw Error('Joined another cook');
     role = o.role;
     if (o.next > next) { rows.push(...o.readings.slice(next - o.next)); next = o.next; }
@@ -397,6 +403,7 @@ const shared = (() => {
   return {
     use(key) { me = key; rows = []; next = 0; role = null; },
     mayChange: () => role === 'owner',
+    restart: () => giveUp?.(Error('Checking for a new reading')),  // a request from before a phone slept may never be answered
     state: () => { got = read(); return got.then(o => o.state); },
     history: since => got.then(() => rows.filter(r => r[0] > since)),
     alertKey: () => fetch('/api/share').then(r => r.json()).then(o => o.alertKey),
@@ -409,6 +416,7 @@ const shared = (() => {
         const o = await read([change]).catch(e => { if (e.over) throw e; });
         if (o?.results[change]) throw Error(o.results[change]);
         if (o && change in o.results) return o.state;
+        if (o) { S = {...S, reading: o.state.reading}; draw(); }  // the temperature stays live meanwhile
       }
       throw Error('The computer didn’t confirm the change. Check that it’s awake with the page open');
     },
@@ -447,9 +455,9 @@ let mayShare;
 const canShare = async () => mayShare ||= await onlyTab();
 async function resumeSharing() { if (await canShare()) cook = {...store.get('sharing'), devices: []}; }
 function forgetCook() { cook = null; answers = {}; sentTo = 0; store.set('sharing', null); awake?.release().catch(() => {}); awake = null; }
-async function sendCook(soon) {
+async function sendCook(gap = 5000) {  // `gap` is the least time since the last one, in milliseconds
   if (S.connection === 'connected' && link === direct) connectedHere = true;
-  if (!cook || sending || (!soon && Date.now() - sentAt < 5000)) return;
+  if (!cook || sending || Date.now() - sentAt < gap) return;
   sending = true; sentAt = Date.now();
   const mine = cook, told = {...answers};
   let again = false;
@@ -477,7 +485,7 @@ async function sendCook(soon) {
     if (cook !== mine) return;
     if (e.over) { forgetCook(); $('sharingSay').textContent = 'Sharing ended, and what was shared is deleted.'; } else mine.problem = e.message;
   } finally { sending = false; drawSharing(); }
-  if (again) sendCook(true);
+  if (again) sendCook(0);
 }
 
 // A QR code of up to 106 bytes: versions 1 to 5, lowest error correction, one block, mask 0. Returns rows of dark squares.
@@ -521,7 +529,7 @@ async function act(path, body = {}) {
   changes++;
   try { S = await (link === direct ? direct.disconnect() : local.post(path, body)); }
   catch (e) { S = {...S, problem: e.message}; }
-  if (link === direct) sendCook(true);
+  if (link === direct) sendCook(0);
   changes++; draw();
 }
 
@@ -593,7 +601,7 @@ $('startSharing').onclick = sharingStep('startSharing', async () => {
   if (!await canShare()) throw Error('Another tab of this page is already sharing. Use that one');
   const {me, view} = await ask('start');
   store.set('sharing', {me, view}); cook = {me, view, devices: []}; sentTo = 0; answers = {};
-  sendCook(true); await $('newCode').onclick();
+  sendCook(0); await $('newCode').onclick();
 });
 $('newCode').onclick = sharingStep('newCode', async () => {
   const mine = cook, {code, seconds} = await ask('invite', mine.me, {role: 'owner'});
@@ -729,7 +737,7 @@ function draw() {
   $('connect').hidden = !(ask && able); $('join').hidden = !(ask && link === direct && !cook); $('different').hidden = !(link === local && S.id && !ok && c);
   $('banner').firstChild.textContent = ask && notice ? notice + '.' : ask ? (S.problem ? S.problem.replace(/\.?$/, '.') : 'Turn the thermometer on, then connect to it.')
     : ringing ? `Probe ${r.ringing.join(' and probe ')}’s alarm is ringing.` : ok ? 'No new reading from the thermometer. Check that it’s on and nearby.' : (S.problem || (c === 'choosing' ? 'Choose your thermometer' : 'Connecting')) + (link === shared ? '.' : c === 'lost' || c === 'connecting' ? '. Check that it’s on, nearby, and not connected to the phone app.' : '');
-  $('device').disabled = !ok || busy || watching;
+  $('device').disabled = !ok || busy || watching; $('device').className = watching ? 'device watching' : 'device';
   if (ok && !busy) { setUnits(S.units); setBeeper(S.beeper); }
   const max = F() ? 400 : 200, min = F() ? 32 : 0, at = c => Math.max(0, Math.min(100, (show(c) - min) / (max - min) * 100));
   for (const p of probes) {
@@ -787,7 +795,7 @@ function plot() {
   for (let v = lo; v <= hi + 1e-9; v += tick) g.append(svg('line', {x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: 'var(--line)'}), svg('text', {x: L - 8, y: y(v) + 4, 'text-anchor': 'end'}, v + '°'));
   g.append(svg('text', {x: L, y: H - 6}, clock(t0)), svg('text', {x: W - R, y: H - 6, 'text-anchor': 'end'}, clock(t1)));
   // Alarm lines appear once the temperature is near them, so they never flatten the curve.
-  for (const m of limits) if (m.v >= lo && m.v <= hi) g.append(svg('line', {x1: L, x2: W - R, y1: y(m.v), y2: y(m.v), stroke: 'var(--soft)', 'stroke-width': 1.5, 'stroke-dasharray': '6 4'}), svg('text', {x: L + 6, y: y(m.v) + (m.low ? 15 : -5)}, m.name));
+  for (const m of limits) if (m.v >= lo && m.v <= hi) g.append(svg('line', {x1: L, x2: W - R, y1: y(m.v), y2: y(m.v), stroke: 'var(--soft)', 'stroke-width': 1.5, 'stroke-dasharray': '6 4'}), svg('text', {x: m.low ? W - R - 6 : L + 6, y: y(m.v) + (m.low ? 15 : -5), 'text-anchor': m.low ? 'end' : 'start'}, m.name));
   const labels = [];
   for (const i of [1, 2]) {
     let d = '', last = null, prev = null;
@@ -807,8 +815,8 @@ function plot() {
     tip.replaceChildren(clock(h[0], true), ...[1, 2].filter(i => h[i] != null).map(i => { const k = el('i', {className: 'key'}); k.style.setProperty('--c', `var(--p${i})`); return el('div', {}, k, el('b', {textContent: deg(h[i])}), 'Probe ' + i); }));
     tip.hidden = false; tip.style.left = (px > W / 2 ? px - tip.offsetWidth - 10 : px + 10) + 'px';
   };
-  g.onpointermove = e => { hoverX = e.clientX - box.getBoundingClientRect().left; hover(); };
-  g.onpointerleave = () => { hoverX = null; hover(); };
+  box.onpointermove = e => { hoverX = e.clientX - box.getBoundingClientRect().left; hover(); };
+  box.onpointerleave = () => { hoverX = null; hover(); };
   hover();
   const every = Math.ceil(all.length / 12), rows = all.filter((_, i) => (all.length - 1 - i) % every === 0).reverse();
   $('rows').replaceChildren(...rows.map(h => el('tr', {}, el('td', {textContent: clock(h[0], true)}), el('td', {textContent: deg(h[1])}), el('td', {textContent: deg(h[2])}))));
@@ -834,11 +842,12 @@ async function poll() {
   draw(); plot();
 }
 addEventListener('resize', plot);
-addEventListener('visibilitychange', drawAge);
+let hurry, wake;
+addEventListener('visibilitychange', () => { drawAge(); if (!document.hidden && link === shared) { shared.restart(); hurry = true; wake?.(); } });
 setInterval(drawAge, 1000);
 addEventListener('hashchange', () => { if (!cook) location.reload(); });  // a link to a shared cook, opened in this tab
 draw();
-pickLink().then(async l => { link = l; if (l !== direct) setupAlerts().catch(() => {}); for (;;) { if (link !== shared || !document.hidden) await poll(); await new Promise(r => setTimeout(r, link === shared ? 5000 : 1500)); } });
+pickLink().then(async l => { link = l; if (l !== direct) setupAlerts().catch(() => {}); for (;;) { hurry = false; if (link !== shared || !document.hidden) await poll(); if (!hurry) await new Promise(r => { wake = r; setTimeout(r, 1500); }); } });
 </script>
 </body>
 </html>
