@@ -47,8 +47,10 @@ Each rule is written once, in the part that can always enforce it. Everything el
 | --- | --- | --- |
 | Connection states: off, choosing, connecting, connected, lost, blocked | Each connection's own code: the Mac app, or the page for the browser's Bluetooth | Everything else goes by the name. Messages are only for people to read, and nothing is decided from one. |
 | Alerts | The Mac app, `alerts.swift` | They must work with the page closed. |
+| Who may open the Mac's page | The Mac app, `allowed` in `thermo.swift` | Tailscale says who is asking. The app decides. |
 | Cook recording | The Mac app | It must work with the page closed. |
 | Setup versions | The page | It is the same page in both places. The Mac app and the browser only store what it gives them. |
+| Finish-time estimate and CSV export | The page | They must also work in the browser version, without the Mac app. |
 
 Alerts are a pure function: the state so far, one event and the time go in, and the new state and any alerts come out. Cook recording follows the same pattern, so a whole cook can be tested without a thermometer.
 
@@ -71,8 +73,8 @@ Build the Bluetooth rules marked "Step 1" above.
 The Mac keeps the Bluetooth connection, and your phone opens the Mac's page over a private network.
 
 - The Mac app still listens only on the Mac itself. It accepts one extra address, and only the owner's login.
-- Alerts cover reaching the target, an early warning 5 °C before it, battery at 20% or less, and a minute without contact. Each event sends one alert. The rules are done, in `alerts.swift`; sending them to the phone is not.
-- The Mac stays awake while an alarm is set.
+- Alerts cover reaching the target, an early warning 5 °C before it, battery at 20% or less, and a minute without contact. Each event sends one alert. The rules are in `alerts.swift`, and `push.swift` sends them.
+- The Mac stays awake while an alarm is set, until half an hour after the last reading.
 
 This comes early because it is the least certain part. Test first whether web notifications work from a page on a private network.
 
@@ -93,8 +95,10 @@ This comes early because it is the least certain part. Test first whether web no
 - Each cook is saved to disk as it happens and linked to the version it used. The Mac app records it, by a pure function like the one for alerts.
 - The page makes the versions. The Mac app and the browser only store them.
 - Built-in setups use US safe minimum temperatures.
+- Each probe with a target shows an estimated finish time, as a range. It is a pure function of the readings and the target. When the temperature stalls or there are too few readings, it says "No estimate yet" instead of guessing. Alerts never depend on it.
+- Any cook can be exported as a CSV: one row per reading, with the time, both probe temperatures in °C and their targets. The file is made on the device and is not uploaded.
 
-**Done when** you can cook from version 2 of a setup, quit the Mac app, reopen it and find both the version and the cook.
+**Done when** you can cook from version 2 of a setup, quit the Mac app, reopen it and find both the version and the cook. The cook exports to a CSV that opens in a spreadsheet, and a recorded cook with a stall gives an estimate before the stall and none during it.
 
 ### 5. Public demo
 
@@ -120,3 +124,12 @@ This comes early because it is the least certain part. Test first whether web no
 - It is read-only. Changing alarms from outside the Mac is a second switch, also off by default.
 
 **Done when** an AI app on a phone reads the temperatures but can't change an alarm, and a request without sign-in is refused.
+
+## Later: a light cloud
+
+We expect to add a small cloud service, first for account security: sign-in, and seeing and revoking the devices and AI apps that have access. It is not a build step yet. Until it is, the steps above should leave room for it:
+
+- Keep the check of who is asking separate from what they may do, so another sign-in can replace Tailscale's.
+- Give setups, versions and cooks IDs that stay unique across devices, so they can be synced later without renaming.
+- Bluetooth, alarms, alerts and recording keep working on the Mac when the cloud can't be reached.
+- The hosted demo still needs no account, and no cook leaves the device unless its owner turns that on.

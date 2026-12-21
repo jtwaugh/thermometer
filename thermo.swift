@@ -1,4 +1,5 @@
-// ThermoPro TP920 over Bluetooth. main.swift starts it, alerts.swift decides when to alert you, and check.swift tests both.
+// ThermoPro TP920 over Bluetooth. main.swift starts it, alerts.swift decides when to alert you, push.swift
+// sends that to your phone, and check.swift tests them.
 //   scan [N]            print N readings as JSON lines (default 5; 0 = until stopped)
 //   scan serve PORT PAGE   keep a connection open and serve PAGE (an HTML file) on 127.0.0.1
 //   scan check          test the promises below without using Bluetooth; build.sh runs this
@@ -226,6 +227,7 @@ final class Thermometer {
     private var history: [Reading] = []
     private var alerting = AlertState(), alerted: [(time: Double, alert: Alert)] = []
     var onReading: ((Reading, [UInt8]) -> Void)?
+    var onAlert: ((Alert, Reading?) -> Void)?  // called with the lock held, so it must not call back
 
     init(radio: Radio, clock: Clock, choice: Choice, name: String, keepTrying: Bool, save: @escaping (Choice, String) -> Void) {
         self.radio = radio; self.clock = clock; self.choice = choice; self.name = name; self.keepTrying = keepTrying; self.save = save
@@ -249,6 +251,12 @@ final class Thermometer {
         let (state, new) = alerting.after(event, at: clock.now)
         alerting = state
         alerted = (alerted + new.map { (clock.now, $0) }).suffix(50)
+        for a in new { onAlert?(a, history.last) }
+    }
+    // While an alarm is set. It ends half an hour after the last reading, or a thermometer switched off with its
+    // alarm still set would keep the Mac awake for good.
+    var mustStayAwake: Bool {
+        sync { choice.mode == .auto && alarms.values.contains { $0[1] != modeOff } && clock.now - (history.last?.time ?? 0) < 1800 }
     }
 
     func start() {
@@ -499,11 +507,32 @@ func api(_ t: Thermometer, _ path: String, _ body: [String: Any]) throws -> [Str
     return t.state()
 }
 
+// Your phone's way in, saved by `./dashboard.sh phone`. Tailscale runs on this Mac, receives the phone's requests over the
+// private network, and passes them to 127.0.0.1 with the login of whoever sent them. It removes any login they claim themselves.
+struct PhoneAccess {
+    let address: String, login: String
+    static func load() -> PhoneAccess? {
+        let d = UserDefaults.standard
+        guard let a = d.string(forKey: "phoneAddress"), let l = d.string(forKey: "phoneLogin"), !a.isEmpty, !l.isEmpty else { return nil }
+        return PhoneAccess(address: a, login: l)
+    }
+}
+// Only pages served from here may use the server: this stops other websites from driving the thermometer.
+func allowed(_ h: [String: String], _ phone: PhoneAccess?) -> Bool {
+    // Anything that came through Tailscale needs the owner's login, even if it claims to be for 127.0.0.1.
+    if h.keys.contains(where: { $0.hasPrefix("tailscale-") || $0.hasPrefix("x-forwarded-") }) {
+        guard let phone else { return false }
+        return h["host"] == phone.address && h["tailscale-user-login"] == phone.login && [nil, "https://\(phone.address)"].contains(h["origin"])
+    }
+    let hosts = ["127.0.0.1:\(port)", "localhost:\(port)"]
+    return hosts.contains(h["host"] ?? "") && (h["origin"].map { o in hosts.contains { "http://\($0)" == o } } ?? true)
+}
+
 final class Server {
-    let t: Thermometer, listener: NWListener
+    let t: Thermometer, push: Push, listener: NWListener
     let net = DispatchQueue(label: "http", attributes: .concurrent)
-    init(_ t: Thermometer) throws {
-        self.t = t
+    init(_ t: Thermometer, _ push: Push) throws {
+        self.t = t; self.push = push
         let p = NWParameters.tcp
         p.allowLocalEndpointReuse = true
         p.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: port)!)
@@ -531,22 +560,25 @@ final class Server {
     }
     private func respond(_ line: [String], _ h: [String: String], _ body: Data) -> (Int, String, Data) {
         func reply(_ s: Int, _ o: Any) -> (Int, String, Data) { (s, "application/json", json(o)) }
-        // Only pages served from here may use this: stops other websites from driving the thermometer.
-        let hosts = ["127.0.0.1:\(port)", "localhost:\(port)"]
-        guard line.count == 3, hosts.contains(h["host"] ?? ""), h["origin"].map({ o in hosts.contains { "http://\($0)" == o } }) ?? true else {
-            return reply(403, ["error": "Forbidden"])
-        }
+        guard line.count == 3, allowed(h, .load()) else { return reply(403, ["error": "Forbidden"]) }
         let url = URLComponents(string: line[1]), path = url?.path ?? ""
         do {
             switch (line[0], path) {
             case ("GET", "/"): return (200, "text/html; charset=utf-8", page)
+            case ("GET", "/sw.js"): return (200, "text/javascript", Data(serviceWorker.utf8))
+            case ("GET", "/manifest.json"): return reply(200, manifest)
+            case ("GET", "/api/alerts/key"): return reply(200, ["key": push.publicKey])
             case ("GET", "/api/state"): return reply(200, t.state())
             case ("GET", "/api/history"):
                 return reply(200, t.historySince(Double(url?.queryItems?.first { $0.name == "since" }?.value ?? "") ?? 0))
             case ("POST", _):
                 guard h["content-type"]?.hasPrefix("application/json") == true,
                       let o = try? JSONSerialization.jsonObject(with: body) as? [String: Any] else { return reply(400, ["error": "Send a JSON object"]) }
-                return reply(200, try api(t, path, o))
+                switch path {
+                case "/api/alerts/on": try push.add(Phone(o), quiet: o["quiet"] as? Bool == true); return reply(200, t.state())
+                case "/api/alerts/off": push.remove(o["endpoint"] as? String ?? ""); return reply(200, t.state())
+                default: return reply(200, try api(t, path, o))
+                }
             default: return reply(404, ["error": "Not found"])
             }
         } catch let f as Failure { return reply(f.status, ["error": f.message]) }
