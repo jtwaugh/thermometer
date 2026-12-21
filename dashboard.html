@@ -247,7 +247,12 @@ const direct = (() => {  // keep in step with thermo.swift, which documents the 
     get chosen() { return !!device; },
     async choose() {  // browsers only allow this from a click, and show their own device picker
       try { device = await navigator.bluetooth.requestDevice({filters: [{services: [id(0)]}]}); }
-      catch (e) { if (e.name !== 'NotFoundError') problem = 'The browser blocked Bluetooth. Check that Bluetooth is on and allowed for this browser'; return; }
+      catch (e) {  // closing the picker, Bluetooth being off, and Brave's disabled Web Bluetooth are all NotFoundError
+        problem = /cancell?ed/i.test(e.message) ? ''
+          : /globally disabled/i.test(e.message) ? 'Web Bluetooth is turned off in this browser. ' + (navigator.brave ? 'In Brave, open brave://flags/#brave-web-bluetooth-api, choose Enabled and relaunch, or use Chrome or Edge.' : 'Use Chrome or Edge.')
+          : `The browser couldn’t use Bluetooth. Check that Bluetooth is on and allowed for this browser. (${e.message})`;
+        return;
+      }
       problem = 'Connecting to the thermometer';
       device.addEventListener('gattserverdisconnected', () => { if (ready) lost(); });
       keepOpen();

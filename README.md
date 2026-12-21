@@ -4,7 +4,7 @@ A dashboard for the ThermoPro TP920 Bluetooth meat thermometer: live temperature
 
 ## In the browser
 
-Open <https://thermometer.jtwaugh.com> in Chrome or Edge on a computer or Android phone, click **Connect thermometer** and pick the TP920. The page talks to the thermometer directly over Web Bluetooth. Readings stay in the browser. Safari, Firefox and iPhone browsers don't support Web Bluetooth.
+Open <https://thermometer.jtwaugh.com> in Chrome or Edge on a computer or Android phone, click **Connect thermometer** and pick the TP920. The page talks to the thermometer directly over Web Bluetooth. Readings stay in the browser. Safari, Firefox and iPhone browsers don't support Web Bluetooth. Brave turns it off by default: enable `brave://flags/#brave-web-bluetooth-api` and relaunch.
 
 ## On a Mac, without Chrome
 
