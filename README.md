@@ -4,7 +4,28 @@ A dashboard for the ThermoPro TP920 Bluetooth meat thermometer: live temperature
 
 ## In the browser
 
-Open <https://thermometer.jtwaugh.com> in Chrome or Edge on a computer or Android phone, click **Connect thermometer** and pick the TP920. Your browser lets the page reach only the thermometer you pick. The page talks to the thermometer directly over Web Bluetooth. Readings stay in the browser. Safari, Firefox and iPhone browsers don't support Web Bluetooth. Brave turns it off by default: enable `brave://flags/#brave-web-bluetooth-api` and relaunch.
+Open <https://thermometer.jtwaugh.com> in Chrome or Edge on a computer or Android phone, click **Connect thermometer** and pick the TP920. Your browser lets the page reach only the thermometer you pick. The page talks to the thermometer directly over Web Bluetooth. Readings stay in the browser unless you share the cook. Safari, Firefox and iPhone browsers don't support Web Bluetooth. Brave turns it off by default: enable `brave://flags/#brave-web-bluetooth-api` and relaunch.
+
+### Share a cook
+
+Click **Share this cook** to follow it from your phone or let friends watch. It needs no account and no Mac app. The computer must stay awake, near the thermometer, with the page open.
+
+- **Your phone:** scan the QR code, or open the page and type the code. That phone can change alarms and settings.
+- **Friends:** send them the link. They can only watch.
+- **Alerts:** tap **Get alerts here** on any device that joined. On an iPhone, first tap Share, then **Add to Home Screen**, open it from there, and join by typing a code.
+
+While you share, the readings, alarms and settings go through this site's server. Stopping deletes them. If the computer goes quiet for two hours, nobody can open the cook any more, and it's deleted within about three days.
+
+### Set up sharing on your own copy
+
+Sharing runs on Vercel and keeps its files in a [Cloudflare R2](https://developers.cloudflare.com/r2/) bucket. Until it's set up, the rest of the page works and sharing says it isn't set up.
+
+1. In Cloudflare, create a private R2 bucket.
+2. In the bucket's **Settings**, under **Object Lifecycle Rules**, add a rule that deletes objects starting with `temp/` after 2 days. Don't apply it to the whole bucket: the file `push-key` must stay, or everyone's alerts stop.
+3. On the R2 overview page, choose **Manage** next to **API Tokens** and create a token with **Object Read and Write**, for this bucket only. Copy both keys, because the secret one is shown once.
+4. In the Vercel project, add the environment variables `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`, then deploy again.
+
+R2's free allowance of a million writes a month covers about 1,400 hours of sharing.
 
 ## On a Mac, without Chrome
 
@@ -22,7 +43,7 @@ ThermoScan shows a thermometer in the menu bar while it runs. Its menu has Disco
 
 The thermometer accepts one connection at a time, so close the phone app and any other copy of the dashboard first. **Disconnect** releases it for the TempPro app, and nothing reconnects until you click Connect.
 
-## Alerts on your phone
+## Alerts on your phone, from the Mac app
 
 Your phone can open the Mac's dashboard from anywhere and get an alert when a probe is 5 °C from its target, when it gets there, when the battery is low, and after a minute without contact.
 
@@ -35,7 +56,7 @@ The address works only on your private Tailscale network and only for your login
 
 ## Tests
 
-`./build.sh` and the hosted build check the Bluetooth promises, and fail if one is broken: the browser's chooser opens only from a click, it asks only for thermometers, only nine known commands are sent, a second thermometer is ignored, and Disconnect stays disconnected.
+`./build.sh` and the hosted build check the Bluetooth promises, and fail if one is broken: the browser's chooser opens only from a click, it asks only for thermometers, only nine known commands are sent, a second thermometer is ignored, and Disconnect stays disconnected. The hosted build also runs one shared cook through the sharing service, with a fake clock and a fake push service.
 
 `./build.sh` also runs the Mac app against a fake thermometer and a fake clock. That covers every connection state, the alert rules, and a 12-hour cook with dropouts, in under a second.
 
@@ -43,6 +64,7 @@ To run them alone:
 
 ```bash
 node check_page.mjs                               # the page, against a stand-in thermometer
+node check_share.mjs                              # the sharing service
 ThermoScan.app/Contents/MacOS/scan check          # the Mac app, as last built
 ```
 
@@ -58,6 +80,8 @@ They are the only tests of the Mac's real Bluetooth. Nothing tests the browser's
 ## How it works
 
 `thermo.swift` is the Mac app and documents the protocol. `alerts.swift` decides when to alert, `push.swift` sends alerts to your phone, `check.swift` holds the fakes and checks, and `main.swift` starts it all. `dashboard.html` is the whole page, including its own copy of the protocol for Web Bluetooth.
+
+`share.mjs` is the sharing service: who may do what, and when to alert. `api/share.mjs` runs it on Vercel with R2, and `web.mjs` runs it on your computer for `./dashboard.sh web`. `web/` holds what a phone needs for alerts.
 
 Two things that are easy to get wrong:
 

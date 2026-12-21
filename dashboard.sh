@@ -10,10 +10,8 @@ running() { curl -s -m 2 -o /dev/null "$url/api/state"; }
 if [ "$1" = stop ]; then pkill -f 'ThermoScan.app/Contents/MacOS/scan serve' && echo "Stopped" || echo "Not running"; exit; fi
 if [ "$1" = web ]; then
   pkill -f 'ThermoScan.app/Contents/MacOS/scan serve'  # only one program can hold the thermometer
-  dir="$(mktemp -d)" && cp "$here/dashboard.html" "$dir/index.html" || exit 1
   (sleep 1; open -a "Google Chrome" http://localhost:8921) &
-  echo "Hosted version: http://localhost:8921"
-  exec python3 -m http.server 8921 --bind 127.0.0.1 --directory "$dir"
+  exec node "$here/web.mjs"
 fi
 if [ "$1" = phone ]; then
   ts="$(command -v tailscale || echo /Applications/Tailscale.app/Contents/MacOS/Tailscale)"

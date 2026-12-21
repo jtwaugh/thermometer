@@ -27,7 +27,7 @@ h1 { font-size: 22px; font-weight: 600; margin: 0; }
 header > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 20px; }
 #radio::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 7px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--soft); }
 #radio.on::before { background: var(--rim); box-shadow: none; }
-#disconnect, #alerts { padding: 3px 12px; font-size: 14px; }
+#disconnect, #alerts, #share { padding: 3px 12px; font-size: 14px; }
 h2 { font-size: 17px; font-weight: 600; margin: 0; }
 .quiet { color: var(--soft); }
 #banner { background: var(--rim); color: var(--on-rim); padding: 9px 18px; border-radius: 8px; display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 54px; }
@@ -39,6 +39,13 @@ dialog p { margin: 12px 0 0; } dialog ul { margin: 4px 0 0; padding-left: 22px; 
 #found button { display: flex; justify-content: space-between; gap: 16px; width: 100%; margin-top: 8px; padding: 11px 16px; }
 #found small { font: 500 14px var(--text); }
 .choices { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+#sharing h3 { font-size: 16px; font-weight: 600; margin: 18px 0 0; } #sharing h3 + p { margin-top: 4px; }
+.code { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 10px; }
+.code svg { width: 168px; background: #fff; border-radius: 8px; } .code b { font: 400 26px var(--dial); letter-spacing: .04em; }
+input[type=text] { width: 100%; font: 400 19px var(--dial); padding: 7px 10px; color: var(--ink); background: transparent; border: 1.5px solid var(--soft); border-radius: 9px; }
+#viewLink { font-size: 15px; font-family: var(--text); flex: 1 1 200px; width: auto; min-width: 0; }
+#devices { list-style: none; padding: 0; } #devices li { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; }
+#devices button { padding: 4px 12px; font-size: 14px; }
 [hidden] { display: none !important; }
 .probes { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .tin { background: var(--enamel); border: 5px solid var(--rim); border-radius: 22px; padding: 12px 20px 10px; min-width: 0; }
@@ -46,7 +53,7 @@ dialog p { margin: 12px 0 0; } dialog ul { margin: 4px 0 0; padding-left: 22px; 
 .tin > h2 { grid-area: name; } .tin > .temp { grid-area: temp; } .tin > .say { grid-area: say; } .tin > .rail { grid-area: rail; } .tin > form { grid-area: form; }
 .tin > h2 { display: flex; align-items: center; gap: 10px; }
 .key { width: 18px; height: 4px; border-radius: 2px; background: var(--c); }
-.tin { --size: clamp(50px, min(12vh, 6.4vw), 112px); }
+.tin { --size: clamp(50px, min(12vh, 5.2vw), 112px); }
 .temp { font: 400 var(--size)/1.05 var(--dial); letter-spacing: -.02em; margin: 0; }
 .temp.none { font: 500 22px/1.3 var(--text); letter-spacing: 0; color: var(--soft); height: calc(var(--size) * 1.05); display: flex; align-items: center; }
 .say { min-height: 1.45em; margin: 0 0 4px; color: var(--soft); }
@@ -89,6 +96,7 @@ table { border-collapse: collapse; font-variant-numeric: tabular-nums; } th, td 
 .device > div { display: flex; align-items: center; gap: 9px; }
 .device .label { font-size: 14px; color: var(--soft); }
 #deviceSay { flex: 1 1 220px; margin: 0; font-size: 14px; line-height: 1.3; }
+@media (max-width: 1020px) { .tin { display: block; } }  /* too narrow for the alarm beside a three-digit temperature */
 @media (max-width: 860px) {
   main { padding: 10px 12px; gap: 10px; }
   header { font-size: 14px; } header > div { gap: 4px 12px; } h1 { font-size: 17px; white-space: nowrap; }
@@ -98,7 +106,7 @@ table { border-collapse: collapse; font-variant-numeric: tabular-nums; } th, td 
   #chart .head { gap: 6px 10px; justify-content: space-between; } .head h2 { font-size: 15px; } .legend { gap: 10px; font-size: 13px; }
   #deviceSay.tip { display: none; } .rail { margin-bottom: 5px; }
   .flat { padding: 10px 14px; }
-  #banner { flex-wrap: wrap; gap: 8px 10px; padding: 9px 14px; justify-content: flex-start; } #banner span { flex: 1 1 170px; } #banner:has(#connect:not([hidden])):has(#different:not([hidden])) span { flex-basis: 100%; } #banner button { padding: 8px 12px; }
+  #banner { flex-wrap: wrap; gap: 8px 10px; padding: 9px 14px; justify-content: flex-start; } #banner span { flex: 1 1 170px; } #banner:has(#connect:not([hidden])):has(#different:not([hidden]), #join:not([hidden])) span { flex-basis: 100%; } #banner button { padding: 8px 12px; }
   #chart { min-height: 190px; }
   #banner:not([hidden], .ringing) ~ .probes form { display: none; }  /* no thermometer to set, and this keeps it to one screen */
   .seg label span { padding: 5px 11px; }
@@ -109,8 +117,8 @@ table { border-collapse: collapse; font-variant-numeric: tabular-nums; } th, td 
 </head>
 <body>
 <main>
-  <header><h1 id="name">Thermometer</h1><div><span class="quiet" id="info"></span><span class="quiet" id="radio">Bluetooth: off</span><button type="button" class="plain" id="alerts" hidden>Get alerts here</button><button type="button" class="plain" id="disconnect" hidden>Disconnect</button></div></header>
-  <div id="banner" role="status" hidden><span></span><button type="button" id="bannerSnooze">Snooze alarm</button><button type="button" id="connect" hidden>Connect thermometer</button><button type="button" id="different" hidden>Use a different one</button></div>
+  <header><h1 id="name">Thermometer</h1><div><span class="quiet" id="info"></span><span class="quiet" id="radio">Bluetooth: off</span><button type="button" class="plain" id="alerts" hidden>Get alerts here</button><button type="button" class="plain" id="share" hidden>Share this cook</button><button type="button" class="plain" id="disconnect" hidden>Disconnect</button></div></header>
+  <div id="banner" role="status" hidden><span></span><button type="button" id="bannerSnooze">Snooze alarm</button><button type="button" id="connect" hidden>Connect thermometer</button><button type="button" id="different" hidden>Use a different one</button><button type="button" id="join" hidden>Join a shared cook</button></div>
   <section class="probes" id="probes"></section>
   <section class="flat" id="chart">
     <div class="head"><h2>Temperature history</h2>
@@ -145,6 +153,39 @@ table { border-collapse: collapse; font-variant-numeric: tabular-nums; } th, td 
   </div>
   <div class="choices"><button type="button" id="choose">Choose thermometer</button><button type="button" class="plain" id="notNow">Not now</button></div>
 </dialog>
+<dialog id="sharing" aria-labelledby="sharingTitle">
+  <h2 id="sharingTitle">Share this cook</h2>
+  <div id="beforeSharing">
+    <p>Follow this cook from your phone, and send friends a link to watch.</p>
+    <p>While you share, this page sends to its server:</p>
+    <ul><li>Temperatures, including the history so far</li><li>Alarms, units and beeper setting</li><li>The thermometer’s model and battery level</li></ul>
+    <p>It’s all deleted when you stop. If this computer goes quiet for two hours, nobody can open the cook any more, and it’s deleted within about three days.</p>
+    <p>Keep this computer awake and near the thermometer, with this page open.</p>
+  </div>
+  <div id="whileSharing" hidden>
+    <h3>Your phone</h3>
+    <p class="quiet" id="phoneSay"></p>
+    <div class="code" id="phoneCode"><div id="qr"></div><b id="code"></b></div>
+    <div class="code"><button type="button" class="plain" id="newCode">New code</button></div>
+    <h3>Friends</h3>
+    <p class="quiet">Anyone with this link can watch until you stop sharing. They can’t change anything.</p>
+    <div class="code"><input type="text" id="viewLink" readonly aria-label="Link for friends"><button type="button" class="plain" id="copy">Copy link</button></div>
+    <h3>Joined</h3>
+    <ul id="devices"></ul>
+    <p class="quiet">Keep this computer awake and near the thermometer, with this page open.</p>
+  </div>
+  <p role="status" id="sharingSay"></p>
+  <div class="choices"><button type="button" id="startSharing">Start sharing</button><button type="button" id="stopSharing" hidden>Stop sharing</button><button type="button" class="plain" id="closeSharing">Not now</button></div>
+</dialog>
+<dialog id="joining" aria-labelledby="joiningTitle">
+  <h2 id="joiningTitle">Join a shared cook</h2>
+  <form id="joinForm" novalidate>
+    <p>Type the code shown on the computer that’s sharing, or the end of a friend’s link.</p>
+    <input type="text" id="joinCode" aria-label="Code" autocomplete="off" autocapitalize="characters" spellcheck="false">
+    <p role="status" id="joinSay"></p>
+    <div class="choices"><button id="joinGo">Join</button><button type="button" class="plain" id="joinClose">Not now</button></div>
+  </form>
+</dialog>
 <script>
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
@@ -169,8 +210,9 @@ function segment(box, name, options, pick) {
 // It is missing when the dashboard isn't running. thermo.swift explains each one, and check_page.mjs compares the lists.
 const CONNECTIONS = ['off', 'choosing', 'connecting', 'connected', 'lost', 'blocked'];
 
-// Two ways to reach the thermometer, with the same three calls: state(), history(since), post(path, body).
+// Three ways to reach the thermometer, with the same three calls: state(), history(since), post(path, body).
 // `local` is the Mac service that served this page. `direct` is the browser's own Bluetooth, for a hosted copy.
+// `shared` is a cook that another browser shares, for a device that joined it.
 const local = {
   state: () => fetch('/api/state').then(r => r.json()),
   history: since => fetch('/api/history?since=' + since).then(r => r.json()),
@@ -181,6 +223,7 @@ const local = {
     if (!r.ok) throw Error(o.error);
     return o;
   },
+  alertKey: () => fetch('/api/alerts/key').then(r => r.json()).then(o => o.key),
 };
 
 const direct = (() => {  // keep in step with thermo.swift, which documents the protocol
@@ -209,6 +252,7 @@ const direct = (() => {  // keep in step with thermo.swift, which documents the 
     if (b[0] === TEMPS && d.length >= 15) {
       reading = {time: heard / 1000, battery: d[0], units: d[1] === ON ? 'C' : 'F', ringing: [1, 2].filter(p => d[2] >> (channel(p) - 1) & 1), probes: [decode(d[5], d[6]), decode(d[9], d[10])]};
       readings.push([reading.time, ...reading.probes]); if (readings.length > 30000) readings.splice(0, 5000);  // about 12 hours
+      sendCook();  // from here because browsers slow a hidden page's timers, but not this
     } else if (waiting && waiting.cmd === b[0] && waiting.start.every((x, i) => d[i] === x)) waiting.done(d);
   }
   // Send a command and wait for the thermometer's own reply, which must begin with the first `echo` bytes sent.
@@ -310,10 +354,152 @@ const direct = (() => {  // keep in step with thermo.swift, which documents the 
     },
   };
 })();
+
+// ---- Sharing a cook. share.mjs is the other end, and decides what each device may do. ----
+const store = {  // `sharing` is the key to the cook this browser shares, `joined` to one it joined
+  get(name) { try { return JSON.parse(localStorage.getItem(name)); } catch { return null; } },
+  set(name, value) { try { if (value) localStorage.setItem(name, JSON.stringify(value)); else localStorage.removeItem(name); } catch {} },
+};
+async function ask(what, me, more = {}) {
+  let r, o;
+  try { r = await fetch('/api/share', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({do: what, me, ...more}), signal: AbortSignal.timeout(15000)}); o = await r.json(); }
+  catch { throw Error('Sharing can’t be reached. Check the internet connection'); }
+  if (!r.ok) throw Object.assign(Error(o.error), {over: r.status === 410});
+  return o;
+}
+
+let notice = '';  // why a shared cook ended or couldn't be joined, until the next thing happens
+const shared = (() => {
+  const SAID = {off: 'The thermometer was disconnected on the computer', lost: 'The computer lost contact with the thermometer', blocked: 'The computer can’t use Bluetooth right now'};
+  let me = null, rows = [], next = 0, got, role;
+  async function read(changes) {
+    const mine = me, o = await ask('read', me, {from: next, changes});
+    if (mine !== me) throw Error('Joined another cook');
+    role = o.role;
+    if (o.next > next) { rows.push(...o.readings.slice(next - o.next)); next = o.next; }
+    const quiet = o.age == null || o.age > 30, connection = quiet && o.state.connection !== 'off' ? 'lost' : o.state.connection ?? 'connecting';
+    return {...o, state: {...o.state, id: me.id, connection, problem: connection === 'connected' ? '' : quiet && connection === 'lost' ? 'The computer sharing this cook has gone quiet. It may be asleep, offline or have the page closed' : SAID[connection] ?? 'The computer is connecting to the thermometer'}};
+  }
+  return {
+    use(key) { me = key; rows = []; next = 0; role = null; },
+    mayChange: () => role === 'owner',
+    state: () => { got = read(); return got.then(o => o.state); },
+    history: since => got.then(() => rows.filter(r => r[0] > since)),
+    alertKey: () => fetch('/api/share').then(r => r.json()).then(o => o.alertKey),
+    leave: () => ask('leave', me),
+    async post(path, body) {
+      if (path.startsWith('alerts/')) { await ask('alerts', me, {to: path === 'alerts/on' ? body : null, quiet: body.quiet}); return S; }
+      const {change} = await ask('change', me, {path, body});
+      for (const end = Date.now() + 45000; Date.now() < end;) {  // it's done only when the computer has read it back
+        await new Promise(r => setTimeout(r, 1500));
+        const o = await read([change]).catch(e => { if (e.over) throw e; });
+        if (o?.results[change]) throw Error(o.results[change]);
+        if (o && change in o.results) return o.state;
+      }
+      throw Error('The computer didn’t confirm the change. Check that it’s awake with the page open');
+    },
+  };
+})();
+
 let link;
+const joinCook = async code => { const {me} = await ask('join', undefined, {code}); store.set('joined', me); shared.use(me); };
 async function pickLink() {
   try { const s = await local.state(); if (CONNECTIONS.includes(s.connection)) return local; } catch {}
+  const code = globalThis.location?.hash.slice(1);
+  if (code) {
+    window.history.replaceState(null, '', '/');  // so that the code isn't bookmarked or passed on by accident
+    try { await joinCook(code); return shared; } catch (e) { notice = e.message; }
+  }
+  if (store.get('sharing')) { await resumeSharing(); return direct; }
+  const me = store.get('joined');
+  if (me) { shared.use(me); return shared; }
   return direct;
+}
+function switchTo(l) { link = l; S = {}; history = []; charted = null; changes++; for (const p of probes) { p.dirty = false; p.shown = null; } }
+async function leaveCook(why) {
+  store.set('joined', null); notice = why; switchTo(direct); $('alerts').hidden = true;
+  await subscription?.unsubscribe().catch(() => {}); subscription = null;
+  poll();
+}
+
+// The browser with the thermometer: sends the cook every few seconds, and gets back what the other devices want changed.
+let cook = null, sending = false, sentAt = 0, sentTo = 0, connectedHere = false, answers = {}, awake;
+const handled = new Set();  // changes already made, in case the service offers one again
+async function onlyTab() {  // two tabs sending one cook would contradict each other
+  if (!globalThis.navigator.locks) return true;
+  return new Promise(done => { navigator.locks.request('sharing', {ifAvailable: true}, lock => { done(!!lock); return lock && new Promise(() => {}); }); });
+}
+let mayShare;
+const canShare = async () => mayShare ||= await onlyTab();
+async function resumeSharing() { if (await canShare()) cook = {...store.get('sharing'), devices: []}; }
+function forgetCook() { cook = null; answers = {}; sentTo = 0; store.set('sharing', null); awake?.release().catch(() => {}); awake = null; }
+async function sendCook(soon) {
+  if (S.connection === 'connected' && link === direct) connectedHere = true;
+  if (!cook || sending || (!soon && Date.now() - sentAt < 5000)) return;
+  sending = true; sentAt = Date.now();
+  const mine = cook, told = {...answers};
+  let again = false;
+  try {
+    if (!awake && !document.hidden) navigator.wakeLock?.request('screen').then(l => { awake = l; l.onrelease = () => { awake = null; }; }, () => {});
+    const state = await direct.state(), readings = [];
+    connectedHere ||= state.connection === 'connected';
+    if (!connectedHere) state.connection = 'lost';  // this page was reloaded, which drops the thermometer
+    for (const r of await direct.history(sentTo)) if (readings.length < 1000 && r[0] - (readings.at(-1)?.[0] ?? sentTo) >= 4.5) readings.push(r);
+    const o = await ask('push', mine.me, {state, readings, done: told});
+    if (cook !== mine) return;
+    for (const id in told) delete answers[id];
+    if (readings.length) sentTo = readings.at(-1)[0];
+    if (cook.code && o.devices.some(d => d.role === 'owner' && !cook.devices.some(x => x.id === d.id))) cook.code = null;  // it worked, once
+    cook.devices = o.devices; cook.problem = '';
+    for (const {id, path, body} of o.changes) {
+      if (handled.has(id)) continue;
+      handled.add(id); again = true;
+      changes++;
+      try { await direct.post(path, body); answers[id] = ''; } catch (e) { answers[id] = e.message; }
+      changes++;
+    }
+    again ||= readings.length === 1000;
+  } catch (e) {
+    if (cook !== mine) return;
+    if (e.over) { forgetCook(); $('sharingSay').textContent = 'Sharing ended, and what was shared is deleted.'; } else mine.problem = e.message;
+  } finally { sending = false; drawSharing(); }
+  if (again) sendCook(true);
+}
+
+// A QR code of up to 106 bytes: versions 1 to 5, lowest error correction, one block, mask 0. Returns rows of dark squares.
+function qr(text) {
+  const bytes = [...new TextEncoder().encode(text)], v = [17, 32, 53, 78, 106].findIndex(n => bytes.length <= n) + 1;
+  if (!v) return null;
+  const size = 17 + 4 * v, room = [19, 34, 55, 80, 108][v - 1], checks = [7, 10, 15, 20, 26][v - 1];
+  const half = [4, bytes.length >> 4, bytes.length & 15, ...bytes.flatMap(b => [b >> 4, b & 15]), 0], data = [];
+  for (let i = 0; i < half.length; i += 2) data.push(half[i] << 4 | half[i + 1]);
+  for (let i = 0; data.length < room; i++) data.push(i % 2 ? 0x11 : 0xec);
+  const times = (a, b) => { let p = 0; for (; b; b >>= 1) { if (b & 1) p ^= a; a = a << 1 ^ (a & 128 ? 0x11d : 0); } return p; };
+  let gen = [1];
+  for (let i = 0, root = 1; i < checks; i++, root = times(root, 2)) gen = [...gen, 0].map((g, j) => g ^ (j ? times(gen[j - 1], root) : 0));
+  const rest = [...data, ...Array(checks).fill(0)];
+  for (let i = 0; i < room; i++) { const lead = rest[i]; gen.forEach((g, j) => { rest[i + j] ^= times(g, lead); }); }
+  const all = [...data, ...rest.slice(room)], grid = Array.from({length: size}, () => Array(size).fill(null));
+  const put = (x, y, dark) => { if (grid[y]?.[x] !== undefined) grid[y][x] = dark; };
+  const square = (cx, cy, r, light) => { for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) put(cx + x, cy + y, !light.includes(Math.max(Math.abs(x), Math.abs(y)))); };
+  for (let i = 0; i < size; i++) { put(6, i, i % 2 === 0); put(i, 6, i % 2 === 0); }
+  square(3, 3, 4, [2, 4]); square(size - 4, 3, 4, [2, 4]); square(3, size - 4, 4, [2, 4]);
+  if (v > 1) square(size - 7, size - 7, 2, [1]);
+  for (let i = 0; i < 15; i++) {  // which error correction and mask, twice
+    const bit = 0x77c4 >> i & 1;
+    if (i < 8) { put(8, i < 6 ? i : i + 1, !!bit); put(size - 1 - i, 8, !!bit); } else { put(i === 8 ? 7 : 14 - i, 8, !!bit); put(8, size - 15 + i, !!bit); }
+  }
+  put(8, size - 8, true);
+  let n = 0;
+  for (let right = size - 1; right > 0; right -= 2) {
+    if (right === 6) right = 5;
+    for (let i = 0; i < size; i++) for (const x of [right, right - 1]) {
+      const y = right + 1 & 2 ? i : size - 1 - i;
+      if (grid[y][x] !== null) continue;
+      grid[y][x] = !!((all[n >> 3] ?? 0) >> 7 - (n & 7) & 1) !== ((x + y) % 2 === 0); n++;
+    }
+  }
+  return grid;
 }
 
 let changes = 0;  // a poll that started before a change must not overwrite its result
@@ -321,6 +507,7 @@ async function act(path, body = {}) {
   changes++;
   try { S = await (link === direct ? direct.disconnect() : local.post(path, body)); }
   catch (e) { S = {...S, problem: e.message}; }
+  if (link === direct) sendCook(true);
   changes++; draw();
 }
 
@@ -369,14 +556,91 @@ segment($('view'), 'view', [['chart', 'Chart'], ['table', 'Table']], v => { $('p
 // The browser's chooser opens only from the panel's own button, so the explanation always comes first.
 $('connect').onclick = () => { if (link === direct) $('panel').showModal(); else act(S.id ? 'connect' : 'choose'); };
 $('different').onclick = () => act('choose');
-$('disconnect').onclick = () => act('disconnect');
-$('choose').onclick = () => { $('panel').close(); direct.choose().then(poll); };
+$('disconnect').onclick = async () => { if (link !== shared) return act('disconnect'); await shared.leave().catch(() => {}); await leaveCook(''); };
+$('choose').onclick = () => { $('panel').close(); notice = ''; direct.choose().then(poll); };
 $('notNow').onclick = () => { $('panel').close(); if (link === local) act('disconnect'); };
 $('panel').oncancel = e => { e.preventDefault(); $('notNow').onclick(); };
 $('backlight').onclick = () => send('backlight', {}, $('deviceSay'), 'Screen lit.');
 $('snooze').onclick = $('bannerSnooze').onclick = () => send('snooze', {}, $('deviceSay'), 'Alarm snoozed.');
 
-// Alerts on this phone, sent by the Mac app even with this page closed. The hosted page has no Mac app, so no alerts.
+$('share').onclick = async () => {
+  $('sharingSay').textContent = ''; $('sharing').showModal(); drawSharing();
+  if (cook && !cook.code && !cook.devices.length) $('newCode').onclick();
+};
+$('closeSharing').onclick = () => $('sharing').close();
+const sharingStep = (button, job) => async () => {
+  $(button).disabled = true; $('sharingSay').textContent = '';
+  try { await job(); } catch (e) { $('sharingSay').textContent = e.message + '.'; } finally { $(button).disabled = false; drawSharing(); }
+};
+$('startSharing').onclick = sharingStep('startSharing', async () => {
+  if (!await canShare()) throw Error('Another tab of this page is already sharing. Use that one');
+  const {me, view} = await ask('start');
+  store.set('sharing', {me, view}); cook = {me, view, devices: []}; sentTo = 0; answers = {};
+  sendCook(true); await $('newCode').onclick();
+});
+$('newCode').onclick = sharingStep('newCode', async () => {
+  const mine = cook, {code, seconds} = await ask('invite', mine.me, {role: 'owner'});
+  mine.code = {code, until: Date.now() + seconds * 1000};
+});
+$('stopSharing').onclick = sharingStep('stopSharing', async () => {
+  const mine = cook; cook = null;  // so that nothing is sent after it's deleted
+  while (sending) await new Promise(r => setTimeout(r, 100));
+  try { await ask('stop', mine.me); } catch (e) { if (!e.over) { cook = mine; throw e; } }
+  forgetCook(); $('sharingSay').textContent = 'Sharing stopped, and what was shared is deleted.';
+});
+$('copy').onclick = async () => {
+  try { await navigator.clipboard.writeText($('viewLink').value); $('sharingSay').textContent = 'Link copied.'; }
+  catch { $('viewLink').select(); $('sharingSay').textContent = 'Press Command-C or Ctrl-C to copy the link.'; }
+};
+function drawSharing() {
+  const on = !!cook, n = cook?.devices.length;
+  $('share').hidden = link !== direct || !(on || S.connection === 'connected');
+  $('share').textContent = !on ? 'Share this cook' : cook.problem ? 'Sharing interrupted' : n ? `Shared with ${n}` : 'Sharing';
+  if (!$('sharing').open) return;
+  $('beforeSharing').hidden = $('startSharing').hidden = on; $('whileSharing').hidden = $('stopSharing').hidden = !on;
+  $('closeSharing').textContent = on ? 'Close' : 'Not now';
+  if (!on) return;
+  if (cook.problem) $('sharingSay').textContent = cook.problem + '. Trying again.'; else if (/Trying again/.test($('sharingSay').textContent)) $('sharingSay').textContent = '';
+  const at = code => `${location.origin}/#${code}`, code = cook.code?.until > Date.now() ? cook.code : null;
+  $('viewLink').value = at(cook.view);
+  $('phoneCode').hidden = !code; $('newCode').textContent = code ? 'New code' : cook.devices.some(d => d.role === 'owner') ? 'Add another phone' : 'Get a code';
+  $('phoneSay').textContent = code ? `Scan this, or type the code at ${location.host}. It works once, until ${clock(code.until / 1000)}. That phone can change alarms and settings.` : 'A phone that joins with a code can change alarms and settings.';
+  if (code && $('qr').shown !== code.code) {
+    $('qr').shown = code.code; $('code').textContent = code.code.slice(0, 4) + '-' + code.code.slice(4);
+    const grid = qr(at(code.code)), size = grid && grid.length + 8;
+    $('qr').replaceChildren(...grid ? [svg('svg', {viewBox: `0 0 ${size} ${size}`, role: 'img', 'aria-label': 'QR code for your phone', 'shape-rendering': 'crispEdges'})] : []);
+    if (grid) $('qr').firstChild.append(svg('path', {fill: '#000', d: grid.flatMap((row, y) => row.map((dark, x) => dark ? `M${x + 4} ${y + 4}h1v1h-1z` : '')).join('')}));
+  }
+  const key = JSON.stringify(cook.devices);
+  if (key === $('devices').shown) return;
+  $('devices').shown = key;
+  $('devices').replaceChildren(...n ? cook.devices.map(d => {
+    const remove = el('button', {type: 'button', className: 'plain', textContent: 'Remove', onclick: async () => {
+      const mine = cook; remove.disabled = true;
+      try {
+        const {view} = await ask('remove', mine.me, {device: d.id});
+        mine.devices = mine.devices.filter(x => x.id !== d.id);
+        if (view) { mine.view = view; store.set('sharing', {me: mine.me, view}); }
+        $('sharingSay').textContent = view ? 'Removed. The friends’ link is new, so send it again to anyone who hasn’t joined yet.' : 'Removed.';
+      } catch (e) { remove.disabled = false; $('sharingSay').textContent = e.message + '.'; }
+      drawSharing();
+    }});
+    return el('li', {}, `${d.name}, ${d.role === 'owner' ? 'can change settings' : 'watching'}${d.alerts ? ', gets alerts' : ''}, joined ${clock(d.joined)}`, remove);
+  }) : [el('li', {className: 'quiet', textContent: 'Nobody yet.'})]);
+}
+$('join').onclick = () => { $('joinSay').textContent = ''; $('joining').showModal(); };
+$('joinClose').onclick = () => $('joining').close();
+$('joinForm').onsubmit = async e => {
+  e.preventDefault(); $('joinGo').disabled = true; $('joinSay').textContent = 'Joining…';
+  try {
+    await joinCook($('joinCode').value.replace(/^.*#/, ''));
+    $('joinCode').value = ''; $('joining').close(); notice = ''; switchTo(shared); setupAlerts().catch(() => {}); poll();
+  } catch (e) { $('joinSay').textContent = e.message + '.'; }
+  finally { $('joinGo').disabled = false; }
+};
+
+// Alerts on this device, even with this page closed. The Mac app sends them, or share.mjs for a shared cook.
+// A browser with its own thermometer has nobody to send them, until it shares.
 let subscription = null;
 const canAlert = () => 'serviceWorker' in navigator && typeof PushManager !== 'undefined' && typeof Notification !== 'undefined';
 const drawAlerts = () => { $('alerts').textContent = subscription ? 'Stop alerts here' : 'Get alerts here'; };
@@ -385,11 +649,11 @@ async function setupAlerts() {
   $('alerts').hidden = false;
   if (canAlert()) subscription = await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription() ?? null;
   drawAlerts();
-  if (subscription) await local.post('alerts/on', {...subscription.toJSON(), quiet: true});  // in case the Mac forgot
+  if (subscription) await link.post('alerts/on', {...subscription.toJSON(), quiet: true});  // in case the sender forgot
 }
 $('alerts').onclick = async () => {
   const say = $('deviceSay'), tell = text => { say.classList.remove('tip'); say.textContent = text; };
-  if (!canAlert()) return tell(/iPhone|iPad|Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints ? 'To get alerts, tap Share, then Add to Home Screen. Open Thermometer from there and tap this again.' : 'This browser can’t show alerts from this address.');
+  if (!canAlert()) return tell(/iPhone|iPad|Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints ? 'To get alerts, tap Share, then Add to Home Screen. Open Thermometer from there and tap this again.' + (link === shared ? ' If it asks, join there with a new code from the computer, or the friends’ link.' : '') : 'This browser can’t show alerts from this address.');
   $('alerts').disabled = true;
   try {
     if (subscription) {
@@ -399,7 +663,7 @@ $('alerts').onclick = async () => {
       return;
     }
     if (await Notification.requestPermission() !== 'granted') return tell('Alerts are blocked. Allow notifications for this page in your settings.');
-    const {key} = await fetch('/api/alerts/key').then(r => r.json());
+    const key = await link.alertKey();
     await navigator.serviceWorker.register('/sw.js');
     const {pushManager} = await navigator.serviceWorker.ready;
     await (await pushManager.getSubscription())?.unsubscribe();
@@ -412,6 +676,12 @@ $('alerts').onclick = async () => {
 
 function drawBluetooth() {
   const mac = link === local, c = S.connection, panel = $('panel');
+  $('disconnect').textContent = link === shared ? 'Leave' : 'Disconnect';
+  if (link === shared) {
+    $('radio').textContent = shared.mayChange() ? 'Shared from your computer' : 'Shared with you, watching only'; $('radio').title = '';
+    $('radio').className = c === 'connected' ? 'quiet on' : 'quiet'; $('disconnect').hidden = false;
+    return;
+  }
   const using = ['connecting', 'connected', 'lost'].includes(c) || (mac && c === 'choosing');
   $('radio').textContent = 'Bluetooth: ' + (!using ? 'off' : mac ? 'through your Mac' : 'this thermometer only');
   $('radio').className = using ? 'quiet on' : 'quiet';
@@ -432,16 +702,16 @@ function drawBluetooth() {
 }
 
 function draw() {
-  drawBluetooth();
+  drawBluetooth(); drawSharing();
   const c = S.connection, ok = c === 'connected', r = S.reading, ringing = ok && r && r.ringing.length > 0;
   $('name').textContent = S.name ? 'ThermoPro ' + S.name : 'Thermometer';
   $('info').textContent = ok && r ? `Battery ${r.battery}%, updated ${clock(r.time, true)}` : 'Not connected';
-  $('banner').hidden = ok && !ringing; $('banner').className = ringing ? 'ringing' : ''; $('bannerSnooze').hidden = !ringing;
-  const ask = c === 'off' || (c === 'blocked' && link === direct), able = link === local || !!navigator.bluetooth;
-  $('connect').hidden = !(ask && able); $('different').hidden = !(link === local && S.id && !ok && c);
-  $('banner').firstChild.textContent = ask ? (S.problem ? S.problem.replace(/\.?$/, '.') : 'Turn the thermometer on, then connect to it.')
-    : ringing ? `Probe ${r.ringing.join(' and probe ')}’s alarm is ringing.` : (S.problem || (c === 'choosing' ? 'Choose your thermometer' : 'Connecting')) + (c === 'lost' || c === 'connecting' ? '. Check that it’s on, nearby, and not connected to the phone app.' : '');
-  $('device').disabled = !ok || busy;
+  $('banner').hidden = ok && !ringing; $('banner').className = ringing ? 'ringing' : ''; const watching = link === shared && !shared.mayChange(); $('bannerSnooze').hidden = !ringing || watching;
+  const ask = link !== shared && (c === 'off' || (c === 'blocked' && link === direct)), able = link === local || !!navigator.bluetooth;
+  $('connect').hidden = !(ask && able); $('join').hidden = !(ask && link === direct && !cook); $('different').hidden = !(link === local && S.id && !ok && c);
+  $('banner').firstChild.textContent = ask && notice ? notice + '.' : ask ? (S.problem ? S.problem.replace(/\.?$/, '.') : 'Turn the thermometer on, then connect to it.')
+    : ringing ? `Probe ${r.ringing.join(' and probe ')}’s alarm is ringing.` : (S.problem || (c === 'choosing' ? 'Choose your thermometer' : 'Connecting')) + (link === shared ? '.' : c === 'lost' || c === 'connecting' ? '. Check that it’s on, nearby, and not connected to the phone app.' : '');
+  $('device').disabled = !ok || busy || watching;
   if (ok && !busy) { setUnits(S.units); setBeeper(S.beeper); }
   const max = F() ? 400 : 200, min = F() ? 32 : 0, at = c => Math.max(0, Math.min(100, (show(c) - min) / (max - min) * 100));
   for (const p of probes) {
@@ -450,7 +720,7 @@ function draw() {
     p.temp.textContent = c == null ? (ok ? 'Plug in a probe to see its temperature' : 'Waiting for the thermometer') : deg(c) + (F() ? 'F' : 'C');
     p.fill.style.width = c == null ? 0 : at(c) + '%';
     p.lo.textContent = min + '°'; p.hi.textContent = max + '°';
-    p.fields.disabled = !ok || busy;
+    p.fields.disabled = !ok || busy || watching;
     const live = a && a.mode !== 'off' && a.high != null;
     p.band.hidden = !live;
     if (live) { const lo = a.low ?? a.high; p.band.className = a.low == null ? 'band single' : 'band'; p.band.style.left = at(lo) + '%'; p.band.style.width = at(a.high) - at(lo) + '%'; }
@@ -519,7 +789,7 @@ function plot() {
 }
 let charted;
 async function poll() {
-  const before = changes;
+  const before = changes, from = link;
   if (!busy) try {
     const since = history.length ? history[history.length - 1][0] : 0;
     const [s, h] = await Promise.all([link.state(), link.history(since)]);
@@ -528,12 +798,18 @@ async function poll() {
       if (s.id && s.id !== charted) { if (charted) { history = []; h.length = 0; } charted = s.id; }  // another thermometer, another chart
       history.push(...h);
     }
-  } catch { if (before === changes) S = {problem: 'The dashboard isn’t running. Start it with ./dashboard.sh'}; }
+  } catch (e) {
+    if (from !== link) return;
+    if (e.over) return leaveCook(e.message);
+    if (before === changes) S = link === shared ? {...S, connection: 'lost', problem: e.message} : {problem: 'The dashboard isn’t running. Start it with ./dashboard.sh'};
+  }
+  if (link === direct) sendCook();
   draw(); plot();
 }
 addEventListener('resize', plot);
+addEventListener('hashchange', () => { if (!cook) location.reload(); });  // a link to a shared cook, opened in this tab
 draw();
-pickLink().then(async l => { link = l; if (l === local) setupAlerts().catch(() => {}); for (;;) { await poll(); await new Promise(r => setTimeout(r, 1500)); } });
+pickLink().then(async l => { link = l; if (l !== direct) setupAlerts().catch(() => {}); for (;;) { if (link !== shared || !document.hidden) await poll(); await new Promise(r => setTimeout(r, link === shared ? 5000 : 1500)); } });
 </script>
 </body>
 </html>
