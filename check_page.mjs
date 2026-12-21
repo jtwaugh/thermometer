@@ -1,11 +1,11 @@
 // Tests what dashboard.html promises about Bluetooth, by running its script against a stand-in browser and thermometer.
 // `node check_page.mjs` takes a few seconds. build.sh runs it, and so does the hosted build, which fails if a check does.
-import {readFileSync} from 'node:fs';
+import {readFileSync, readdirSync} from 'node:fs';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
 
 const read = name => readFileSync(new URL(name, import.meta.url), 'utf8');
-const html = read('dashboard.html'), swift = read('thermo.swift');
+const html = read('dashboard.html'), swift = readdirSync(new URL('.', import.meta.url)).filter(f => f.endsWith('.swift')).map(read).join('\n');
 const script = html.match(/<script>([\s\S]*)<\/script>/)[1];
 const SERVICE = '1086fff0-3343-4817-8bb2-b32206336ce8';
 const NINE = [0x01, 0x02, 0x20, 0x21, 0x23, 0x24, 0x26, 0x27, 0x41];
@@ -59,14 +59,14 @@ function load() {
     setTimeout: (f, ms) => { const t = setTimeout(f, ms / 20); t.unref?.(); return t; }, clearTimeout,
     setInterval: (f, ms) => { const t = setInterval(f, ms / 20); t.unref?.(); return t; },
   });
-  vm.runInContext(script + '\n;globalThis.page = {direct, state: () => S};', context);
+  vm.runInContext(script + '\n;globalThis.page = {direct, CONNECTIONS, state: () => S};', context);
   return {$, asked, device, page: context.page};
 }
 
 const checks = {
   async 'the chooser never opens without a click, and the explanation comes first'() {
     const {$, asked, page} = load();
-    await until(() => page.state().mode === 'off', 'the page never settled');
+    await until(() => page.state().connection === 'off', 'the page never settled');
     await wait(300);
     assert.equal(asked.length, 0, 'the chooser opened by itself');
     assert.equal($('radio').textContent, 'Bluetooth: off');
@@ -79,7 +79,7 @@ const checks = {
   },
   async 'the filter asks only for the thermometer’s service'() {
     const {$, asked, page} = load();
-    await until(() => page.state().mode === 'off', 'the page never settled');
+    await until(() => page.state().connection === 'off', 'the page never settled');
     $('choose').onclick();
     assert.deepEqual(asked, [{filters: [{services: [SERVICE]}]}]);
     assert.equal(script.match(/requestDevice\s*\(/g).length, 1, 'more than one place opens the chooser');
@@ -88,9 +88,9 @@ const checks = {
   },
   async 'only the nine known commands are ever sent'() {
     const {device, $, page} = load();
-    await until(() => page.state().mode === 'off', 'the page never settled');
+    await until(() => page.state().connection === 'off', 'the page never settled');
     $('choose').onclick();
-    await until(() => page.state().connected, 'never connected');
+    await until(() => page.state().connection === 'connected', 'never connected');
     assert.equal($('radio').textContent, 'Bluetooth: this thermometer only');
     for (const [path, body] of [['units', {units: 'F'}], ['beeper', {on: false}], ['backlight', {}], ['snooze', {}], ['alarm', {probe: 1, mode: 'target', high: 60}]]) await page.direct.post(path, body);
     assert.deepEqual([...new Set(device.sent)].sort((a, b) => a - b), NINE);
@@ -100,16 +100,17 @@ const checks = {
     const names = Object.fromEntries([...script.matchAll(/\b([A-Z_]+) = (0x[0-9a-f]{2})\b/g)].map(m => [m[1], +m[2]]));
     assert.deepEqual(script.match(/ALLOWED = \[([^\]]*)\]/)[1].split(',').map(n => names[n.trim()]).sort((a, b) => a - b), NINE);
     assert.equal(script.match(/writeValue\w*\(/g).length, 1, 'something writes without going through request()');
-    assert.equal(swift.match(/\.writeValue\(/g).length, 1, 'something in the Mac app writes without going through request()');
+    assert.equal(swift.match(/\.writeValue\(/g).length, 1, 'something in the Mac app writes without going through MacRadio');
+    assert.equal(swift.match(/radio\.send\(/g).length, 1, 'something in the Mac app sends without going through request()');
   },
   async 'Disconnect releases the thermometer and stays disconnected'() {
     const {device, $, page} = load();
-    await until(() => page.state().mode === 'off', 'the page never settled');
+    await until(() => page.state().connection === 'off', 'the page never settled');
     $('choose').onclick();
-    await until(() => page.state().connected, 'never connected');
+    await until(() => page.state().connection === 'connected', 'never connected');
     device.gatt.disconnect();  // out of range: this should reconnect
     await until(() => device.connects === 2 && device.gatt.connected, 'didn’t reconnect after losing contact');
-    await until(() => page.state().connected, 'never recovered');
+    await until(() => page.state().connection === 'connected', 'never recovered');
     $('disconnect').onclick();
     assert.ok(!device.gatt.connected, 'still connected');
     const {connects} = device;
@@ -117,17 +118,21 @@ const checks = {
     assert.equal(device.connects, connects, 'reconnected by itself');
     assert.equal($('radio').textContent, 'Bluetooth: off');
     $('choose').onclick();
-    await until(() => page.state().connected, 'couldn’t connect again');
+    await until(() => page.state().connection === 'connected', 'couldn’t connect again');
   },
   async 'Disconnect works while it is still connecting'() {
     const {device, $, page} = load();
-    await until(() => page.state().mode === 'off', 'the page never settled');
+    await until(() => page.state().connection === 'off', 'the page never settled');
     $('choose').onclick();
     await until(() => device.gatt.connected, 'never started');
     $('disconnect').onclick();
     await wait(500);
-    assert.ok(!device.gatt.connected && !page.state().connected, 'connected anyway');
+    assert.ok(!device.gatt.connected && page.state().connection === 'off', 'connected anyway');
     assert.equal(device.connects, 1);
+  },
+  async 'the page and the Mac app name the same connection states'() {
+    const names = [...swift.match(/enum Connection\b[^{]*\{([\s\S]*?)\n\}/)[1].matchAll(/^\s*case (\w+)/gm)].map(m => m[1]);
+    assert.deepEqual([...load().page.CONNECTIONS], names);
   },
   async 'the hosted page stays locked down'() {
     const h = Object.fromEntries(JSON.parse(read('vercel.json')).headers[0].headers.map(h => [h.key, h.value]));

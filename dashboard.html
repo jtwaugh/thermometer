@@ -148,7 +148,7 @@ table { border-collapse: collapse; font-variant-numeric: tabular-nums; } th, td 
 <script>
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
-let S = {connected: false}, history = [], minutes = 15, busy = false;
+let S = {}, history = [], minutes = 15, busy = false;
 const F = () => S.units === 'F';
 const show = c => F() ? c * 9 / 5 + 32 : c;                       // °C from the device to display units
 const toC = v => F() ? (v - 32) * 5 / 9 : v;
@@ -164,6 +164,10 @@ function segment(box, name, options, pick) {
   }
   return v => { for (const i of box.querySelectorAll('input')) i.checked = i.value === String(v); };
 }
+
+// What the connection is doing, as S.connection. The page decides by this name; S.problem is only for people to read.
+// It is missing when the dashboard isn't running. thermo.swift explains each one, and check_page.mjs compares the lists.
+const CONNECTIONS = ['off', 'choosing', 'connecting', 'connected', 'lost', 'blocked'];
 
 // Two ways to reach the thermometer, with the same three calls: state(), history(since), post(path, body).
 // `local` is the Mac service that served this page. `direct` is the browser's own Bluetooth, for a hosted copy.
@@ -185,7 +189,9 @@ const direct = (() => {  // keep in step with thermo.swift, which documents the 
   const ALLOWED = [HELLO, LIGHT, UNITS, BEEPER, SET_ALARM, GET_ALARM, STATUS, SNOOZE, FIRMWARE];  // everything this page can send
   const KEY = [0x8a, 0x7a, 0x13, 0xb7, 0x3e, 0xd6, 0x8b, 0x67, 0xc2], ON = 0x0c, OFF = 0x0f, MODES = {off: 0x00, target: 0x0a, range: 0x82};
   const GONE = "The thermometer isn't connected", RELEASED = 'Disconnected. The TempPro app can use the thermometer now';
-  let device, writer, ready = false, attempt = 0, problem = '', status = [], alarms = {}, readings = [], reading, firmware = '', lastId, heard = 0, waiting, queue = Promise.resolve();
+  let device, writer, ready = false, choosing = false, hadContact = false, blocked = !navigator.bluetooth, attempt = 0,
+    problem = blocked ? 'This browser can’t use Bluetooth. Open this page in Chrome or Edge on a computer or Android phone' : '',
+    status = [], alarms = {}, readings = [], reading, firmware = '', lastId, heard = 0, waiting, queue = Promise.resolve();
   const hex = b => [...b].map(x => x.toString(16).padStart(2, '0')).join('');
   const pause = ms => new Promise(r => setTimeout(r, ms));
   const channel = probe => probe * 2;  // the TP920's probes are channels 2 and 4; alarms on 1 and 3 never ring
@@ -230,7 +236,7 @@ const direct = (() => {  // keep in step with thermo.swift, which documents the 
     notes.oncharacteristicvaluechanged = receive;
     await step(notes.startNotifications());
     await step(inTurn(async () => { await request(HELLO, KEY); firmware = hex(await request(FIRMWARE)); await refresh(); }));
-    heard = Date.now(); problem = ''; ready = true;
+    heard = Date.now(); problem = ''; ready = hadContact = true;
   }
   async function keepOpen() {
     const d = device, mine = ++attempt, current = () => mine === attempt;
@@ -271,7 +277,8 @@ const direct = (() => {  // keep in step with thermo.swift, which documents the 
     await request(SET_ALARM, want, 1); await refresh();
     if (hex(alarms[probe]) !== hex(want)) throw Error("The thermometer didn't keep the alarm");
   }
-  const state = async () => ({connected: ready, problem, name: device?.name || '', firmware, reading, mode: device ? 'auto' : 'off', id: device?.id || '', ...(ready && {
+  const connection = () => choosing ? 'choosing' : ready ? 'connected' : device ? (hadContact ? 'lost' : 'connecting') : blocked ? 'blocked' : 'off';
+  const state = async () => ({connection: connection(), problem, name: device?.name || '', firmware, reading, id: device?.id || '', ...(ready && {
     units: status[0] === ON ? 'C' : 'F', beeper: status[1] === ON,
     alarms: [1, 2].map(p => { const a = alarms[p], mode = Object.keys(MODES).find(m => MODES[m] === a[1]) || 'other';
       return {probe: p, mode, high: decode(a[2], a[3]), low: mode === 'range' ? decode(a[4], a[5]) : null, raw: hex(a.slice(1))}; }),
@@ -287,15 +294,17 @@ const direct = (() => {  // keep in step with thermo.swift, which documents the 
     }),
     async choose() {  // browsers only allow this from a click, and show their own device picker
       let picked;
+      choosing = true; blocked = false; problem = 'Choose your thermometer in the browser’s list';
       try { picked = await navigator.bluetooth.requestDevice({filters: [{services: [id(0)]}]}); }
       catch (e) {  // closing the picker, Bluetooth being off, and Brave's disabled Web Bluetooth are all NotFoundError
-        problem = /cancell?ed/i.test(e.message) ? ''
+        blocked = !/cancell?ed/i.test(e.message);
+        problem = !blocked ? ''
           : /globally disabled/i.test(e.message) ? 'Web Bluetooth is turned off in this browser. ' + (navigator.brave ? 'In Brave, open brave://flags/#brave-web-bluetooth-api, choose Enabled and relaunch, or use Chrome or Edge.' : 'Use Chrome or Edge.')
           : `The browser couldn’t use Bluetooth. Check that Bluetooth is on and allowed for this browser. (${e.message})`;
         return;
-      }
+      } finally { choosing = false; }
       if (picked.id !== lastId) { readings = []; reading = undefined; lastId = picked.id; }
-      device = picked; ready = false; problem = 'Connecting to the thermometer';
+      device = picked; ready = hadContact = false; problem = 'Connecting to the thermometer';
       picked.ongattserverdisconnected = () => { if (ready && device === picked) lost(); };
       keepOpen();
     },
@@ -303,7 +312,7 @@ const direct = (() => {  // keep in step with thermo.swift, which documents the 
 })();
 let link;
 async function pickLink() {
-  try { const s = await local.state(); if ('connected' in s) return local; } catch {}
+  try { const s = await local.state(); if (CONNECTIONS.includes(s.connection)) return local; } catch {}
   return direct;
 }
 
@@ -368,16 +377,19 @@ $('backlight').onclick = () => send('backlight', {}, $('deviceSay'), 'Screen lit
 $('snooze').onclick = $('bannerSnooze').onclick = () => send('snooze', {}, $('deviceSay'), 'Alarm snoozed.');
 
 function drawBluetooth() {
-  const mac = link === local, using = !!S.mode && S.mode !== 'off', listing = mac && S.mode === 'listing', panel = $('panel');
+  const mac = link === local, c = S.connection, panel = $('panel');
+  const using = ['connecting', 'connected', 'lost'].includes(c) || (mac && c === 'choosing');
   $('radio').textContent = 'Bluetooth: ' + (!using ? 'off' : mac ? 'through your Mac' : 'this thermometer only');
   $('radio').className = using ? 'quiet on' : 'quiet';
   $('radio').title = !using ? '' : mac ? 'The ThermoScan app limits itself to the thermometer you chose.' : 'Your browser lets this page reach only the thermometer you picked.';
-  $('disconnect').hidden = !using || listing;
+  $('disconnect').hidden = !c || c === 'off' || c === 'choosing' || (c === 'blocked' && !mac);
   $('viaBrowser').hidden = $('choose').hidden = mac; $('viaMac').hidden = !mac;
-  if (mac && listing !== panel.open) { if (listing) panel.showModal(); else panel.close(); }
-  if (!listing) return;
+  if (!mac) return;  // the browser shows its own list
+  if (c === 'choosing' && !panel.open) panel.showModal();
+  if (c !== 'choosing' && c !== 'blocked' && panel.open) panel.close();  // Bluetooth going off is explained in the panel
+  if (!panel.open) return;
   const found = (S.found || []).map(f => ({...f, near: f.signal > -60 ? 'Strong signal' : f.signal > -80 ? 'Medium signal' : 'Weak signal'}));
-  $('looking').textContent = S.problem !== 'Choose your thermometer' ? S.problem + '.' : !found.length ? 'Looking. Turn your thermometer on, and disconnect it from the TempPro app.'
+  $('looking').textContent = S.problem ? S.problem + '.' : !found.length ? 'Looking. Turn your thermometer on, and disconnect it from the TempPro app.'
     : found.length > 1 ? 'Choose yours. Not sure which it is? Turn it off, and it leaves this list within 20 seconds.' : 'Choose yours:';
   const key = JSON.stringify(found.map(f => [f.id, f.name, f.near]));
   if (key === $('found').key) return;  // keep the buttons still while you aim
@@ -387,14 +399,14 @@ function drawBluetooth() {
 
 function draw() {
   drawBluetooth();
-  const ok = S.connected, r = S.reading, ringing = ok && r && r.ringing.length > 0;
+  const c = S.connection, ok = c === 'connected', r = S.reading, ringing = ok && r && r.ringing.length > 0;
   $('name').textContent = S.name ? 'ThermoPro ' + S.name : 'Thermometer';
   $('info').textContent = ok && r ? `Battery ${r.battery}%, updated ${clock(r.time, true)}` : 'Not connected';
   $('banner').hidden = ok && !ringing; $('banner').className = ringing ? 'ringing' : ''; $('bannerSnooze').hidden = !ringing;
-  const ask = S.mode === 'off', able = link === local || !!navigator.bluetooth;
-  $('connect').hidden = !(ask && able); $('different').hidden = !(link === local && S.id && !ok && S.mode);
-  $('banner').firstChild.textContent = ask ? (!able ? 'This browser can’t use Bluetooth. Open this page in Chrome or Edge on a computer or Android phone.' : S.problem ? S.problem.replace(/\.?$/, '.') : 'Turn the thermometer on, then connect to it.')
-    : ringing ? `Probe ${r.ringing.join(' and probe ')}’s alarm is ringing.` : (S.problem || 'Connecting') + (/^(Looking|Lost|Could not)|disconnected$/.test(S.problem) ? '. Check that it’s on, nearby, and not connected to the phone app.' : '');
+  const ask = c === 'off' || (c === 'blocked' && link === direct), able = link === local || !!navigator.bluetooth;
+  $('connect').hidden = !(ask && able); $('different').hidden = !(link === local && S.id && !ok && c);
+  $('banner').firstChild.textContent = ask ? (S.problem ? S.problem.replace(/\.?$/, '.') : 'Turn the thermometer on, then connect to it.')
+    : ringing ? `Probe ${r.ringing.join(' and probe ')}’s alarm is ringing.` : (S.problem || (c === 'choosing' ? 'Choose your thermometer' : 'Connecting')) + (c === 'lost' || c === 'connecting' ? '. Check that it’s on, nearby, and not connected to the phone app.' : '');
   $('device').disabled = !ok || busy;
   if (ok && !busy) { setUnits(S.units); setBeeper(S.beeper); }
   const max = F() ? 400 : 200, min = F() ? 32 : 0, at = c => Math.max(0, Math.min(100, (show(c) - min) / (max - min) * 100));
@@ -482,7 +494,7 @@ async function poll() {
       if (s.id && s.id !== charted) { if (charted) { history = []; h.length = 0; } charted = s.id; }  // another thermometer, another chart
       history.push(...h);
     }
-  } catch { if (before === changes) S = {connected: false, problem: 'The dashboard isn’t running. Start it with ./dashboard.sh'}; }
+  } catch { if (before === changes) S = {problem: 'The dashboard isn’t running. Start it with ./dashboard.sh'}; }
   draw(); plot();
 }
 addEventListener('resize', plot);

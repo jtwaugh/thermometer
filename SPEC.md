@@ -39,6 +39,23 @@ The panel for B2:
 >
 > **Choose thermometer** · Not now
 
+## Where each rule lives
+
+Each rule is written once, in the part that can always enforce it. Everything else shows or stores the result.
+
+| Rule | Written in | Because |
+| --- | --- | --- |
+| Connection states: off, choosing, connecting, connected, lost, blocked | Each connection's own code: the Mac app, or the page for the browser's Bluetooth | Everything else goes by the name. Messages are only for people to read, and nothing is decided from one. |
+| Alerts | The Mac app, `alerts.swift` | They must work with the page closed. |
+| Cook recording | The Mac app | It must work with the page closed. |
+| Setup versions | The page | It is the same page in both places. The Mac app and the browser only store what it gives them. |
+
+Alerts are a pure function: the state so far, one event and the time go in, and the new state and any alerts come out. Cook recording follows the same pattern, so a whole cook can be tested without a thermometer.
+
+The one exception is the thermometer's own protocol, with its limits on what can be sent. The Mac app and the page each have a copy, because each talks to the thermometer directly.
+
+`check.swift` runs the Mac app with a fake thermometer and a fake clock. It exists to make development faster, so keep it small: extend a run that is already there, and add a check only for a rule those runs can't reach.
+
 ## Build steps
 
 Each step is useful alone. Nothing joins the build without its own step or a change to a "Done when".
@@ -54,7 +71,7 @@ Build the Bluetooth rules marked "Step 1" above.
 The Mac keeps the Bluetooth connection, and your phone opens the Mac's page over a private network.
 
 - The Mac app still listens only on the Mac itself. It accepts one extra address, and only the owner's login.
-- Alerts cover reaching the target, an early warning before it, low battery and lost contact. Each event sends one alert.
+- Alerts cover reaching the target, an early warning 5 °C before it, battery at 20% or less, and a minute without contact. Each event sends one alert. The rules are done, in `alerts.swift`; sending them to the phone is not.
 - The Mac stays awake while an alarm is set.
 
 This comes early because it is the least certain part. Test first whether web notifications work from a page on a private network.
@@ -73,7 +90,8 @@ This comes early because it is the least certain part. Test first whether web no
 - A setup holds the meat, cut, probe roles, alarms, rest time and notes.
 - Versions never change. Saving makes a new one, and one pair of arrows, such as ‹ 3/4 ›, switches the whole setup.
 - Browsing versions never changes the thermometer. Start cook sends the alarms and reads them back before showing "Set".
-- Each cook is saved to disk as it happens and linked to the version it used.
+- Each cook is saved to disk as it happens and linked to the version it used. The Mac app records it, by a pure function like the one for alerts.
+- The page makes the versions. The Mac app and the browser only store them.
 - Built-in setups use US safe minimum temperatures.
 
 **Done when** you can cook from version 2 of a setup, quit the Mac app, reopen it and find both the version and the cook.
