@@ -123,14 +123,14 @@ def test_bad_requests_change_nothing():
 
 
 def test_disconnect_stays_disconnected():
-    assert post("disconnect")["mode"] == "off"
+    assert post("disconnect")["connection"] == "off"
     end = time.time() + 12
     while time.time() < end:
         s = state()
-        assert not s["connected"] and s["mode"] == "off", f"reconnected by itself: {s['mode']}"
+        assert s["connection"] == "off", f"reconnected by itself: {s['connection']}"
         time.sleep(0.5)
     post("connect")
-    until(lambda s: s["connected"], 45, "didn't connect again")
+    until(lambda s: s["connection"] == "connected", 45, "didn't connect again")
 
 
 def test_dashboard_page():
@@ -168,10 +168,10 @@ def main():
     if "--range" in sys.argv:
         tests = [test_range_alarm]
     subprocess.run([os.path.join(HERE, "dashboard.sh"), "start"], check=True, stdout=subprocess.DEVNULL)
-    if state()["mode"] != "auto":
+    if state()["connection"] in ("off", "choosing"):
         sys.exit("FAIL  the dashboard isn't connected to a thermometer. Click Connect thermometer there first")
     try:
-        saved = settings(until(lambda s: s["connected"] and s.get("reading"), 45, ""))
+        saved = settings(until(lambda s: s["connection"] == "connected" and s.get("reading"), 45, ""))
     except AssertionError:
         sys.exit(f"FAIL  can't reach the thermometer: {state()['problem']}")
     failed = 0
@@ -186,7 +186,7 @@ def main():
             print(f"{'pass' if ok else 'FAIL'}  {t.__name__[5:].replace('_', ' ')} ({time.time() - start:.1f}s) {note}", flush=True)
     finally:
         try:
-            until(lambda s: s["connected"], 30, "thermometer not connected")
+            until(lambda s: s["connection"] == "connected", 30, "thermometer not connected")
             post("units", units=saved[0])
             post("beeper", on=saved[1])
             for p, raw in enumerate(saved[2], 1):

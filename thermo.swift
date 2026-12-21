@@ -1,4 +1,4 @@
-// ThermoPro TP920 over Bluetooth.
+// ThermoPro TP920 over Bluetooth. main.swift starts it, alerts.swift decides when to alert you, and check.swift tests both.
 //   scan [N]            print N readings as JSON lines (default 5; 0 = until stopped)
 //   scan serve PORT PAGE   keep a connection open and serve PAGE (an HTML file) on 127.0.0.1
 //   scan check          test the promises below without using Bluetooth; build.sh runs this
@@ -7,7 +7,6 @@ import CoreBluetooth
 import Foundation
 import Network
 
-setbuf(stdout, nil)
 let args = Array(CommandLine.arguments.dropFirst())
 let serving = args.first == "serve"
 let port = UInt16(args.dropFirst().first ?? "") ?? 8920
@@ -80,138 +79,116 @@ struct Choice {
         d.set(mine?.uuidString, forKey: "thermometer"); d.set(name, forKey: "name"); d.set(mode == .off, forKey: "disconnected")
     }
 }
+
+// What the connection is doing. The page, the menu and the alerts go by this name and never by `problem`, which is
+// only for people to read. dashboard.html uses the same list; check_page.mjs compares the two.
+enum Connection: String, CaseIterable {
+    case off         // not using Bluetooth until you ask
+    case choosing    // showing what's nearby, connected to nothing
+    case connecting  // looking for your thermometer, with no contact yet
+    case connected
+    case lost        // had contact, and is trying to get it back
+    case blocked     // Bluetooth is off, or macOS hasn't allowed it
+}
 let released = "Disconnected. The TempPro app can use the thermometer now"
 
-// MARK: Bluetooth
+// MARK: Bluetooth and time
 
-final class Thermometer: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
-    let ble = DispatchQueue(label: "ble")   // CoreBluetooth callbacks
-    let ops = DispatchQueue(label: "ops")   // one command at a time; blocks while waiting for a reply
-    private let lock = NSLock()
+// The two things check.swift replaces with fakes. Keep both thin: whatever is in MacRadio and MacClock goes untested.
+enum RadioEvent {
+    case waiting(String), on, blocked(String)              // Bluetooth itself
+    case found(UUID, name: String, signal: Int)            // while scanning
+    case linked, opened(name: String?), closed(String)     // the thermometer passed to `connect`; opened means ready for commands
+    case bytes([UInt8])
+}
+protocol Radio: AnyObject {  // called, and answers, on `queue`
+    func start(on queue: DispatchQueue, _ heard: @escaping (RadioEvent) -> Void)  // or, if started, say again whether it's on
+    func scan(repeating: Bool)
+    func connect(_ id: UUID)
+    func hangUp() -> Bool   // break the connection; true if `closed` will follow
+    func letGo()          // stop scanning, let go of the thermometer, and say no more about it
+    func send(_ cmd: Cmd, _ data: [UInt8]) -> Bool
+}
+protocol Clock: AnyObject {
+    var now: Double { get }  // seconds since 1970
+    func every(_ seconds: Double, on queue: DispatchQueue, _ job: @escaping () -> Void)
+    func wait(for done: DispatchSemaphore, _ seconds: Double)
+}
+
+final class MacClock: Clock {
+    private var timers: [DispatchSourceTimer] = []
+    var now: Double { Date().timeIntervalSince1970 }
+    func every(_ seconds: Double, on queue: DispatchQueue, _ job: @escaping () -> Void) {
+        let timer = DispatchSource.makeTimerSource(queue: queue)
+        timer.schedule(deadline: .now() + seconds, repeating: seconds)
+        timer.setEventHandler(handler: job)
+        timer.resume(); timers.append(timer)
+    }
+    func wait(for done: DispatchSemaphore, _ seconds: Double) { _ = done.wait(timeout: .now() + seconds) }
+}
+
+func packet(_ cmd: UInt8, _ data: [UInt8]) -> [UInt8] {
+    let b = [cmd, UInt8(data.count)] + data
+    return b + [b.reduce(0, &+)]
+}
+
+final class MacRadio: NSObject, Radio, CBCentralManagerDelegate, CBPeripheralDelegate {
     private var central: CBCentralManager?  // created on first use, because creating it makes macOS ask for permission
+    private var seen: [UUID: CBPeripheral] = [:]
     private var device: CBPeripheral?
     private var writer: CBCharacteristic?
-    private var waiting: (match: ([UInt8]) -> Bool, reply: [UInt8]?, done: DispatchSemaphore)?
-    private var lastSeen = Date()
-    // Everything below is guarded by `lock`.
-    private var ready = false, problem = "", name = UserDefaults.standard.string(forKey: "name") ?? "", firmware = ""
-    private var choice = Choice.load()
-    private var found: [(device: CBPeripheral, name: String, signal: Int, seen: Date)] = []  // while listing
-    private var status: [UInt8] = [], alarms: [Int: [UInt8]] = [:]
-    private var history: [Reading] = []
-    var onReading: ((Reading, [UInt8]) -> Void)?
+    private var heard: (RadioEvent) -> Void = { _ in }
 
-    func sync<T>(_ f: () -> T) -> T { lock.lock(); defer { lock.unlock() }; return f() }
-
-    func start() {
-        if sync({ choice.mode }) == .auto { ble.async { self.radio() } }
-        else if sync({ choice.mine }) != nil { sync { problem = released } }
-        let timer = DispatchSource.makeTimerSource(queue: ble)
-        timer.schedule(deadline: .now() + 5, repeating: 5)
-        timer.setEventHandler { [self] in
-            sync { found.removeAll { Date().timeIntervalSince($0.seen) > 15 } }
-            guard let device, Date().timeIntervalSince(lastSeen) > 20 else { return }
-            central?.cancelPeripheralConnection(device)
-            if device.state != .connected { dropped("Lost contact with the thermometer") }
-        }
-        timer.resume(); watchdog = timer
-        // Pick up changes made with the thermometer's own buttons.
-        let poll = DispatchSource.makeTimerSource(queue: ops)
-        poll.schedule(deadline: .now() + 15, repeating: 15)
-        poll.setEventHandler { [self] in if sync({ ready }) { try? refresh() } }
-        poll.resume(); poller = poll
-    }
-    private var watchdog: DispatchSourceTimer?, poller: DispatchSourceTimer?
-
-    // The functions below that touch `device` run on `ble`.
-    private func radio() {
+    func start(on queue: DispatchQueue, _ heard: @escaping (RadioEvent) -> Void) {
+        self.heard = heard
         if let central { centralManagerDidUpdateState(central); return }
-        sync {
-            problem = CBCentralManager.authorization == .notDetermined
-                ? "Waiting for you to allow ThermoScan to use Bluetooth" : "Waiting for Bluetooth. If macOS is asking about ThermoScan, click Allow"
-        }
-        central = CBCentralManager(delegate: self, queue: ble)
+        heard(.waiting(CBCentralManager.authorization == .notDetermined
+            ? "Waiting for you to allow ThermoScan to use Bluetooth" : "Waiting for Bluetooth. If macOS is asking about ThermoScan, click Allow"))
+        central = CBCentralManager(delegate: self, queue: queue)
     }
-    private func scan() {
-        let mode = sync { choice.mode }
-        guard let central, central.state == .poweredOn, device == nil, mode != .off else { return }
-        sync { problem = mode == .listing ? "Choose your thermometer" : "Looking for your thermometer" }
-        central.scanForPeripherals(withServices: [serviceID], options: [CBCentralManagerScanOptionAllowDuplicatesKey: mode == .listing])
+    func scan(repeating: Bool) {
+        central?.scanForPeripherals(withServices: [serviceID], options: [CBCentralManagerScanOptionAllowDuplicatesKey: repeating])
     }
-    private func join(_ p: CBPeripheral) {
-        central?.stopScan(); device = p; lastSeen = Date(); p.delegate = self; central?.connect(p)
+    func connect(_ id: UUID) {
+        guard let p = seen[id] else { return }
+        central?.stopScan(); device = p; p.delegate = self; central?.connect(p)
     }
-    private func letGo() {
+    func hangUp() -> Bool {
+        guard let device else { return false }
+        central?.cancelPeripheralConnection(device)
+        return device.state == .connected
+    }
+    func letGo() {
         let old = device
-        device = nil; writer = nil; waiting?.done.signal(); waiting = nil
-        sync { ready = false; found = [] }
-        if central?.state == .poweredOn { central?.stopScan() }
-        if let old { central?.cancelPeripheralConnection(old) }
-    }
-    private func dropped(_ why: String) {
         device = nil; writer = nil
-        sync { ready = false; problem = why }
-        waiting?.done.signal(); waiting = nil
-        if serving { scan() } else { fatal(why) }
+        guard let central, central.state == .poweredOn else { return }
+        central.stopScan()
+        if let old { central.cancelPeripheralConnection(old) }
     }
-
-    // Release the thermometer, and leave it alone until `connect` or `choose`.
-    func disconnect() {
-        ble.sync {
-            letGo()
-            sync { choice.mode = .off; problem = choice.mine == nil ? "" : released; choice.save(name: name) }
-        }
-    }
-    func disconnectForQuit() { ble.sync { letGo() } }  // connects again at the next launch
-    // Show what's nearby, without connecting to any of it.
-    func choose() { ble.sync { letGo(); sync { choice.mode = .listing }; radio() } }
-    // Keep to one thermometer from the list, or go back to the one already chosen.
-    func connect(_ id: UUID?) throws {
-        try ble.sync {
-            let pick = sync { found.first { $0.device.identifier == id } }
-            if id != nil, pick == nil { throw Failure(status: 409, message: "That thermometer is no longer in range") }
-            guard pick != nil || sync({ choice.mine }) != nil else { throw Failure(status: 409, message: "Choose a thermometer first") }
-            if pick == nil, sync({ choice.mode }) == .auto { return }
-            letGo()
-            sync {
-                if let pick {
-                    if choice.mine != id { history = []; firmware = "" }
-                    choice.mine = id; name = pick.name
-                }
-                choice.mode = .auto; choice.save(name: name); problem = "Connecting to the thermometer"
-            }
-            if let pick { join(pick.device) } else { radio() }
-        }
+    func send(_ cmd: Cmd, _ data: [UInt8]) -> Bool {
+        guard let device, let writer, device.state == .connected else { return false }
+        device.writeValue(Data(packet(cmd.rawValue, data)), for: writer, type: .withResponse)
+        return true
     }
 
     func centralManagerDidUpdateState(_ c: CBCentralManager) {
         switch c.state {
-        case .poweredOn: scan()
-        case .unauthorized: blocked("Bluetooth permission denied. Allow ThermoScan in System Settings > Privacy & Security > Bluetooth")
-        case .poweredOff: blocked("Bluetooth is off")
+        case .poweredOn: heard(.on)
+        case .unauthorized: heard(.blocked("Bluetooth permission denied. Allow ThermoScan in System Settings > Privacy & Security > Bluetooth"))
+        case .poweredOff: heard(.blocked("Bluetooth is off"))
         default: break
         }
     }
-    private func blocked(_ why: String) {
-        if !serving { fatal(why) }
-        device = nil; writer = nil; waiting?.done.signal(); waiting = nil
-        sync { ready = false; found = []; if choice.mode != .off { problem = why } }
-    }
     func centralManager(_ c: CBCentralManager, didDiscover p: CBPeripheral, advertisementData: [String: Any], rssi: NSNumber) {
-        switch sync({ choice.verdict(p.identifier) }) {
-        case .ignore: return
-        case .connect: if device == nil { join(p) }
-        case .list:
-            let name = advertisementData[CBAdvertisementDataLocalNameKey] as? String ?? p.name ?? "Thermometer"
-            sync {
-                if let i = found.firstIndex(where: { $0.device.identifier == p.identifier }) { found[i] = (p, name, rssi.intValue, Date()) }
-                else { found.append((p, name, rssi.intValue, Date())) }
-            }
-        }
+        seen[p.identifier] = p
+        heard(.found(p.identifier, name: advertisementData[CBAdvertisementDataLocalNameKey] as? String ?? p.name ?? "Thermometer", signal: rssi.intValue))
     }
-    func centralManager(_ c: CBCentralManager, didConnect p: CBPeripheral) { guard p === device else { c.cancelPeripheralConnection(p); return }; lastSeen = Date(); p.discoverServices([serviceID]) }
-    func centralManager(_ c: CBCentralManager, didFailToConnect p: CBPeripheral, error: Error?) { if p === device { dropped("Could not connect to the thermometer") } }
-    func centralManager(_ c: CBCentralManager, didDisconnectPeripheral p: CBPeripheral, error: Error?) { if p === device { dropped("The thermometer disconnected") } }
+    func centralManager(_ c: CBCentralManager, didConnect p: CBPeripheral) {
+        guard p === device else { c.cancelPeripheralConnection(p); return }
+        heard(.linked); p.discoverServices([serviceID])
+    }
+    func centralManager(_ c: CBCentralManager, didFailToConnect p: CBPeripheral, error: Error?) { if p === device { heard(.closed("Could not connect to the thermometer")) } }
+    func centralManager(_ c: CBCentralManager, didDisconnectPeripheral p: CBPeripheral, error: Error?) { if p === device { heard(.closed("The thermometer disconnected")) } }
     func peripheral(_ p: CBPeripheral, didDiscoverServices error: Error?) {
         p.services?.forEach { p.discoverCharacteristics([writeID, notifyID], for: $0) }
     }
@@ -222,35 +199,174 @@ final class Thermometer: NSObject, CBCentralManagerDelegate, CBPeripheralDelegat
     }
     func peripheral(_ p: CBPeripheral, didUpdateNotificationStateFor ch: CBCharacteristic, error: Error?) {
         guard p === device else { return }
-        guard error == nil else { central?.cancelPeripheralConnection(p); return }
+        if error == nil { heard(.opened(name: p.name)) } else { central?.cancelPeripheralConnection(p) }
+    }
+    func peripheral(_ p: CBPeripheral, didUpdateValueFor ch: CBCharacteristic, error: Error?) {
+        if p === device { heard(.bytes([UInt8](ch.value ?? Data()))) }
+    }
+}
+
+// MARK: The thermometer
+
+final class Thermometer {
+    let ble = DispatchQueue(label: "ble")   // everything from the radio
+    let ops = DispatchQueue(label: "ops")   // one command at a time; blocks while waiting for a reply
+    private let radio: Radio, clock: Clock, keepTrying: Bool, save: (Choice, String) -> Void
+    private let lock = NSLock()
+    // These three are used only on `ble`.
+    private var device: UUID?
+    private var waiting: (match: ([UInt8]) -> Bool, reply: [UInt8]?, done: DispatchSemaphore)?
+    private var lastSeen = 0.0
+    // Everything below is guarded by `lock`.
+    private enum Power { case waiting, on, blocked }
+    private var power = Power.waiting, ready = false, hadContact = false, problem = "", name: String, firmware = ""
+    private var choice: Choice
+    private var found: [(id: UUID, name: String, signal: Int, seen: Double)] = []  // while listing
+    private var status: [UInt8] = [], alarms: [Int: [UInt8]] = [:]
+    private var history: [Reading] = []
+    private var alerting = AlertState(), alerted: [(time: Double, alert: Alert)] = []
+    var onReading: ((Reading, [UInt8]) -> Void)?
+
+    init(radio: Radio, clock: Clock, choice: Choice, name: String, keepTrying: Bool, save: @escaping (Choice, String) -> Void) {
+        self.radio = radio; self.clock = clock; self.choice = choice; self.name = name; self.keepTrying = keepTrying; self.save = save
+    }
+    convenience init() {
+        self.init(radio: MacRadio(), clock: MacClock(), choice: .load(), name: UserDefaults.standard.string(forKey: "name") ?? "",
+                  keepTrying: serving) { $0.save(name: $1) }
+    }
+
+    func sync<T>(_ f: () -> T) -> T { lock.lock(); defer { lock.unlock() }; return f() }
+
+    private var connection: Connection {  // call with the lock held
+        if choice.mode == .off { return .off }
+        if power == .blocked { return .blocked }
+        if choice.mode == .listing { return .choosing }  // even before macOS asks, so the explanation is already showing
+        if ready { return .connected }
+        if power == .waiting { return .blocked }
+        return hadContact ? .lost : .connecting
+    }
+    private func note(_ event: AlertEvent) {  // call with the lock held
+        let (state, new) = alerting.after(event, at: clock.now)
+        alerting = state
+        alerted = (alerted + new.map { (clock.now, $0) }).suffix(50)
+    }
+
+    func start() {
+        if sync({ choice.mode }) == .auto { ble.async { self.startRadio() } }
+        else if sync({ choice.mine }) != nil { sync { problem = released } }
+        clock.every(5, on: ble) { [self] in
+            sync { found.removeAll { clock.now - $0.seen > 15 } }
+            if device != nil, clock.now - lastSeen > 20, !radio.hangUp() { dropped("Lost contact with the thermometer") }
+            sync { note(.tick(connection)) }
+        }
+        // Pick up changes made with the thermometer's own buttons.
+        clock.every(15, on: ops) { [self] in if sync({ ready }) { try? refresh() } }
+    }
+
+    // The functions below run on `ble`.
+    private func startRadio() { radio.start(on: ble) { [unowned self] in heard($0) } }
+    private func scan() {
+        let mode = sync { choice.mode }
+        guard sync({ power }) == .on, device == nil, mode != .off else { return }
+        sync { problem = mode == .listing ? "" : "Looking for your thermometer" }
+        radio.scan(repeating: mode == .listing)
+    }
+    private func join(_ id: UUID) { device = id; lastSeen = clock.now; radio.connect(id) }
+    private func letGo() {
+        device = nil; radio.letGo()
+        waiting?.done.signal(); waiting = nil
+        sync { ready = false; found = [] }
+    }
+    private func dropped(_ why: String) {
+        device = nil; radio.letGo()
+        sync { ready = false; problem = why }
+        waiting?.done.signal(); waiting = nil
+        if keepTrying { scan() } else { fatal(why) }
+    }
+    private func heard(_ event: RadioEvent) {
+        switch event {
+        case .waiting(let why): sync { power = .waiting; problem = why }
+        case .on: sync { power = .on }; scan()
+        case .blocked(let why):
+            if !keepTrying { fatal(why) }
+            letGo()
+            sync { power = .blocked; if choice.mode != .off { problem = why } }
+        case .found(let id, let name, let signal):
+            switch sync({ choice.verdict(id) }) {
+            case .ignore: return
+            case .connect: if device == nil { join(id) }
+            case .list:
+                sync {
+                    let now = (id, name, signal, clock.now)
+                    if let i = found.firstIndex(where: { $0.id == id }) { found[i] = now } else { found.append(now) }
+                }
+            }
+        case .linked: lastSeen = clock.now
+        case .opened(let name): opened(name)
+        case .closed(let why): if device != nil { dropped(why) }
+        case .bytes(let b): if device != nil { received(b) }
+        }
+    }
+    private func opened(_ newName: String?) {
+        guard let id = device else { return }
         ops.async { [self] in
             do {
                 _ = try request(.handshake, handshakeKey)
                 let fw = try request(.firmware)
                 try refresh()
                 ble.sync {
-                    guard p === device else { return }  // disconnected meanwhile
-                    sync { firmware = hex(fw); name = p.name ?? name; ready = true; problem = "" }
+                    guard id == device else { return }  // disconnected meanwhile
+                    sync { firmware = hex(fw); name = newName ?? name; ready = true; hadContact = true; problem = "" }
                 }
-            } catch { ble.async { self.central?.cancelPeripheralConnection(p) } }
+            } catch { ble.async { if id == self.device { _ = self.radio.hangUp() } } }
         }
     }
-    func peripheral(_ p: CBPeripheral, didUpdateValueFor ch: CBCharacteristic, error: Error?) {
-        guard p === device else { return }
-        let b = [UInt8](ch.value ?? Data())
+    private func received(_ b: [UInt8]) {
         guard b.count >= 3, b.count >= Int(b[1]) + 3 else { return }
         let end = Int(b[1]) + 2
         guard b[..<end].reduce(0, &+) == b[end] else { return }
-        lastSeen = Date()
+        lastSeen = clock.now
         let frame = Array(b[..<end]), d = Array(b[2..<end])
         if b[0] == temperatureFrame, d.count >= 15 {
             // Six slots in the frame; the TP920 uses the 2nd for probe 1 and the 4th for probe 2.
-            let r = Reading(time: Date().timeIntervalSince1970, battery: Int(d[0]), units: d[1] == on ? "C" : "F",
+            let r = Reading(time: clock.now, battery: Int(d[0]), units: d[1] == on ? "C" : "F",
                             alarms: Int(d[2]), probes: [decode(d[5], d[6]), decode(d[9], d[10])])
-            sync { history.append(r); if history.count > 30_000 { history.removeFirst(5_000) } }  // about 12 hours
+            sync {
+                history.append(r); if history.count > 30_000 { history.removeFirst(5_000) }  // about 12 hours
+                note(.reading(probes: r.probes, battery: r.battery))
+            }
             onReading?(r, b)
         } else if let w = waiting, w.match(frame) {
             waiting!.reply = d; w.done.signal()
+        }
+    }
+
+    // Release the thermometer, and leave it alone until `connect` or `choose`.
+    func disconnect() {
+        ble.sync {
+            letGo()
+            sync { choice.mode = .off; hadContact = false; problem = choice.mine == nil ? "" : released; save(choice, name) }
+        }
+    }
+    func disconnectForQuit() { ble.sync { letGo() } }  // connects again at the next launch
+    // Show what's nearby, without connecting to any of it.
+    func choose() { ble.sync { letGo(); sync { choice.mode = .listing; hadContact = false; problem = "" }; startRadio() } }
+    // Keep to one thermometer from the list, or go back to the one already chosen.
+    func connect(_ id: UUID?) throws {
+        try ble.sync {
+            let pick = sync { found.first { $0.id == id } }
+            if id != nil, pick == nil { throw Failure(status: 409, message: "That thermometer is no longer in range") }
+            guard pick != nil || sync({ choice.mine }) != nil else { throw Failure(status: 409, message: "Choose a thermometer first") }
+            if pick == nil, sync({ choice.mode }) == .auto { return }
+            letGo()
+            sync {
+                if let pick {
+                    if choice.mine != id { history = []; firmware = ""; alerting = AlertState(); alerted = [] }
+                    choice.mine = id; name = pick.name
+                }
+                choice.mode = .auto; hadContact = false; save(choice, name); problem = "Connecting to the thermometer"
+            }
+            if let pick { join(pick.id) } else { startRadio() }
         }
     }
 
@@ -258,17 +374,16 @@ final class Thermometer: NSObject, CBCentralManagerDelegate, CBPeripheralDelegat
     // `echo` is how many leading data bytes the reply must repeat (e.g. the probe number).
     @discardableResult
     func request(_ cmd: Cmd, _ data: [UInt8] = [], echo: Int = 0) throws -> [UInt8] {
-        var frame = [cmd.rawValue, UInt8(data.count)] + data
-        frame.append(frame.reduce(0, &+))
         let done = DispatchSemaphore(value: 0)
         let sent: Bool = ble.sync {
-            guard let device, let writer, device.state == .connected else { return false }
+            guard device != nil else { return false }
             waiting = ({ $0[0] == cmd.rawValue && Array($0.dropFirst(2).prefix(echo)) == Array(data.prefix(echo)) }, nil, done)
-            device.writeValue(Data(frame), for: writer, type: .withResponse)
-            return true
+            if radio.send(cmd, data) { return true }
+            waiting = nil
+            return false
         }
         guard sent else { throw Failure(status: 503, message: "The thermometer isn't connected") }
-        _ = done.wait(timeout: .now() + 5)
+        clock.wait(for: done, 5)
         let reply: [UInt8]? = ble.sync { defer { waiting = nil }; return waiting?.reply }
         guard let reply else { throw Failure(status: 504, message: "The thermometer didn't answer") }
         return reply
@@ -277,7 +392,10 @@ final class Thermometer: NSObject, CBCentralManagerDelegate, CBPeripheralDelegat
         let s = try request(.status)
         let a = try (1...2).map { try request(.getAlarm, [channel($0)], echo: 1) }
         guard s.count >= 3, a.allSatisfy({ $0.count == 6 }) else { throw Failure(status: 502, message: "Unexpected reply from the thermometer") }
-        sync { status = s; alarms = [1: a[0], 2: a[1]] }
+        sync {
+            status = s; alarms = [1: a[0], 2: a[1]]
+            note(.targets(alarms.filter { $0.value[1] == modeTarget }.compactMapValues { decode($0[2], $0[3]) }))
+        }
     }
 
     // MARK: Actions. Each setting is read back from the device; a mismatch is an error.
@@ -312,9 +430,9 @@ final class Thermometer: NSObject, CBCentralManagerDelegate, CBPeripheralDelegat
 
     func state() -> [String: Any] {
         sync {
-            var o: [String: Any] = ["connected": ready, "problem": problem, "name": name, "firmware": firmware,
-                                    "mode": choice.mode.rawValue, "id": choice.mine?.uuidString ?? ""]
-            if choice.mode == .listing { o["found"] = found.map { ["id": $0.device.identifier.uuidString, "name": $0.name, "signal": $0.signal] as [String: Any] } }
+            var o: [String: Any] = ["connection": connection.rawValue, "problem": problem, "name": name, "firmware": firmware, "id": choice.mine?.uuidString ?? "",
+                                    "alerts": alerted.map { ["time": $0.time, "kind": $0.alert.kind.rawValue, "probe": $0.alert.probe.map { $0 as Any } ?? NSNull()] as [String: Any] }]
+            if choice.mode == .listing { o["found"] = found.map { ["id": $0.id.uuidString, "name": $0.name, "signal": $0.signal] as [String: Any] } }
             if ready, status.count >= 3 {
                 o["units"] = status[0] == on ? "C" : "F"
                 o["beeper"] = status[1] == on
@@ -450,15 +568,21 @@ final class Menu: NSObject, NSMenuDelegate {
         let timer = Timer(timeInterval: 2, repeats: true) { [weak self] _ in self?.show() }
         RunLoop.main.add(timer, forMode: .common)
     }
-    private func words() -> (mode: Choice.Mode, connected: Bool, chosen: Bool, text: String) {
-        let s = t.state(), mode = Choice.Mode(rawValue: s["mode"] as! String)!, connected = s["connected"] as! Bool, name = s["name"] as! String
-        let text = mode == .off ? "Bluetooth: off" : connected ? "Bluetooth: connected to \(name)" : "Bluetooth: \(s["problem"] as! String)"
-        return (mode, connected, s["id"] as! String != "", text)
+    private func words() -> (connection: Connection, chosen: Bool, text: String) {
+        let s = t.state(), connection = Connection(rawValue: s["connection"] as! String)!, problem = s["problem"] as! String
+        let text: String
+        switch connection {
+        case .off: text = "off"
+        case .connected: text = "connected to \(s["name"] as! String)"
+        case .choosing: text = "choose your thermometer"
+        case .connecting, .lost, .blocked: text = problem
+        }
+        return (connection, s["id"] as! String != "", "Bluetooth: " + text)
     }
     private func show() {  // solid while connected, outlined while looking, struck through while Bluetooth is unused
-        let w = words(), image = NSImage(systemSymbolName: w.mode == .off ? "thermometer.medium.slash" : "thermometer.medium", accessibilityDescription: w.text)
+        let w = words(), image = NSImage(systemSymbolName: w.connection == .off ? "thermometer.medium.slash" : "thermometer.medium", accessibilityDescription: w.text)
         item.button?.image = image ?? NSImage(systemSymbolName: "thermometer", accessibilityDescription: w.text)
-        item.button?.appearsDisabled = !w.connected
+        item.button?.appearsDisabled = w.connection != .connected
         item.button?.toolTip = "ThermoScan. " + w.text
     }
     func menuNeedsUpdate(_ menu: NSMenu) {
@@ -473,7 +597,7 @@ final class Menu: NSObject, NSMenuDelegate {
         menu.addItem(.separator())
         if serving {
             add("Open Dashboard", #selector(openPage))
-            if w.mode != .off { add("Disconnect", #selector(disconnect)) } else if w.chosen { add("Connect", #selector(connect)) }
+            if w.connection != .off { add("Disconnect", #selector(disconnect)) } else if w.chosen { add("Connect", #selector(connect)) }
             add(w.chosen ? "Choose a Different Thermometer…" : "Choose Thermometer…", #selector(choose))
             menu.addItem(.separator())
         }
@@ -485,51 +609,3 @@ final class Menu: NSObject, NSMenuDelegate {
     @objc func choose() { t.choose(); show(); openPage() }  // the page shows the list
     @objc func quit() { t.disconnectForQuit(); print("DONE"); exit(0) }
 }
-
-// MARK: Checks
-
-func check() -> Never {
-    var failed = 0
-    func expect(_ ok: Bool, _ what: String) { print(ok ? "pass " : "FAIL ", what); if !ok { failed += 1 } }
-    func status(_ path: String, _ body: [String: Any]) -> Int {
-        do { _ = try api(Thermometer(), path, body); return 200 } catch { return (error as? Failure)?.status ?? 500 }
-    }
-    let mine = UUID(), other = UUID()
-    let auto = Choice(mine: mine, mode: .auto), listing = Choice(mine: mine, mode: .listing), off = Choice(mine: mine, mode: .off)
-    expect(auto.verdict(mine) == .connect, "connects to the chosen thermometer")
-    expect(auto.verdict(other) == .ignore, "ignores a second thermometer")
-    expect(Choice(mine: nil, mode: .auto).verdict(other) == .ignore, "connects to nothing before you choose")
-    expect(listing.verdict(mine) == .list && listing.verdict(other) == .list, "only lists while you choose")
-    expect(off.verdict(mine) == .ignore, "doesn't reconnect after Disconnect")
-    expect(Cmd.allCases.map(\.rawValue) == [0x01, 0x02, 0x20, 0x21, 0x23, 0x24, 0x26, 0x27, 0x41], "sends only the nine known commands")
-    expect(status("/api/raw", ["cmd": 0x30]) == 404, "refuses an unknown request")
-    expect(status("/api/connect", ["id": "nonsense"]) == 400, "refuses a malformed thermometer id")
-    expect(status("/api/connect", ["id": other.uuidString]) == 409, "refuses a thermometer it hasn't listed")
-    exit(failed == 0 ? 0 : 1)
-}
-
-// MARK: Start
-
-if args.first == "check" { check() }
-let thermometer = Thermometer()
-var server: Server?
-let awake = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Reading the thermometer")
-if serving {
-    do { server = try Server(thermometer) } catch { fatal("Could not start the server: \(error)") }
-} else {
-    if Choice.load().mine == nil { fatal("Choose your thermometer first: run ./dashboard.sh and click Connect thermometer") }
-    var count = 0
-    thermometer.onReading = { r, raw in
-        func both(_ c: Double?) -> Any { c.map { ["c": number($0), "f": number($0 * 9 / 5 + 32)] } ?? NSNull() }
-        emit(["type": "temperature", "time": ISO8601DateFormatter().string(from: Date(timeIntervalSince1970: r.time)), "battery": r.battery,
-              "display": r.units, "alarms": r.alarms, "probes": ["probe1": both(r.probes[0]), "probe2": both(r.probes[1])], "raw": hex(raw)])
-        count += 1
-        if wanted > 0 && count >= wanted { print("DONE"); exit(0) }
-    }
-    DispatchQueue.global().asyncAfter(deadline: .now() + 45) { if count == 0 { fatal("Your thermometer wasn't found in 45s. Is it on, and is the dashboard (or the phone app) already connected to it?") } }
-}
-thermometer.start()
-UserDefaults.standard.register(defaults: ["NSTreatUnknownArgumentsAsOpen": "NO"])  // or AppKit tries to open "serve" as a file
-NSApplication.shared.setActivationPolicy(.accessory)
-let menu = Menu(thermometer)
-NSApplication.shared.run()

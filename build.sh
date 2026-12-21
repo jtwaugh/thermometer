@@ -1,10 +1,10 @@
 #!/bin/bash
-# Compile thermo.swift into ThermoScan.app. Not needed after editing dashboard.html; just restart.
-# Nothing is installed unless the Bluetooth checks pass.
+# Compile the Swift files into ThermoScan.app. Not needed after editing dashboard.html; just restart.
+# Nothing is installed unless the checks pass.
 set -euo pipefail
 cd "$(dirname "$0")"
 tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-swiftc -O thermo.swift -o "$tmp/scan" & compiling=$!
+swiftc -O *.swift -o "$tmp/scan" & compiling=$!
 if command -v node >/dev/null; then node check_page.mjs || { wait $compiling; exit 1; }
 else echo "Node isn't installed, so the page's checks were SKIPPED. The Mac app's own checks still run."; fi
 wait $compiling

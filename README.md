@@ -24,10 +24,15 @@ The thermometer accepts one connection at a time, so close the phone app and any
 
 ## Tests
 
-`./build.sh` and the hosted build check the Bluetooth promises, and fail if one is broken: the browser's chooser opens only from a click, it asks only for thermometers, only nine known commands are sent, a second thermometer is ignored, and Disconnect stays disconnected. To run them alone:
+`./build.sh` and the hosted build check the Bluetooth promises, and fail if one is broken: the browser's chooser opens only from a click, it asks only for thermometers, only nine known commands are sent, a second thermometer is ignored, and Disconnect stays disconnected.
+
+`./build.sh` also runs the Mac app against a fake thermometer and a fake clock. That covers every connection state, the alert rules, and a 12-hour cook with dropouts, in under a second.
+
+To run them alone:
 
 ```bash
-node check_page.mjs    # the page, against a stand-in thermometer
+node check_page.mjs                               # the page, against a stand-in thermometer
+ThermoScan.app/Contents/MacOS/scan check          # the Mac app, as last built
 ```
 
 These run against a real thermometer through the Mac app, and restore its settings afterwards. The alarm beeps briefly.
@@ -37,11 +42,11 @@ These run against a real thermometer through the Mac app, and restore its settin
 ./test_device.py --range    # range alarms; you warm probe 1 in your hand
 ```
 
-They don't cover the browser's own Bluetooth connection to a real thermometer.
+They are the only tests of the Mac's real Bluetooth. Nothing tests the browser's own Bluetooth connection to a real thermometer.
 
 ## How it works
 
-`thermo.swift` is the Mac app and documents the protocol. `dashboard.html` is the whole page, including its own copy of the protocol for Web Bluetooth.
+`thermo.swift` is the Mac app and documents the protocol. `alerts.swift` decides when to alert, `check.swift` holds the fakes and checks, and `main.swift` starts it all. `dashboard.html` is the whole page, including its own copy of the protocol for Web Bluetooth.
 
 Two things that are easy to get wrong:
 

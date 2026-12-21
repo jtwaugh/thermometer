@@ -15,7 +15,8 @@ if [ "$1" = web ]; then
   exec python3 -m http.server 8921 --bind 127.0.0.1 --directory "$dir"
 fi
 if ! running; then
-  [ -d "$here/ThermoScan.app" ] || "$here/build.sh" || exit 1
+  app="$here/ThermoScan.app/Contents/MacOS/scan"  # rebuild if the code is newer, because the page and the app must match
+  [ -x "$app" ] && [ -z "$(find "$here" -maxdepth 1 -name '*.swift' -newer "$app")" ] || "$here/build.sh" || exit 1
   # The app isn't allowed to read ~/Documents, so hand it a copy of the page.
   page="${TMPDIR:-/tmp}/thermometer-dashboard.html"
   cp "$here/dashboard.html" "$page" || exit 1
