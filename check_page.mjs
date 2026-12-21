@@ -41,26 +41,27 @@ function fakeThermometer(id) {
     setTimeout(() => heard({target: {value: new DataView(new Uint8Array(b).buffer)}}), 1);
   }};
   const service = {getCharacteristic: async c => c[7] === '1' ? writer : notes};
-  const device = {id, name: 'TP920', sent, connects: 0, gatt: {connected: false,
+  const measure = () => { const b = [0x30, 15, 80, 0x0c, 0, 0, 0, 0x02, 0x15, 0, 0, 0xff, 0xff, 0, 0, 0, 0]; b.push(b.reduce((a, x) => a + x, 0) & 255); heard({target: {value: new DataView(new Uint8Array(b).buffer)}}); };  // 21.5 °C
+  const device = {id, name: 'TP920', sent, measure, connects: 0, gatt: {connected: false,
     async connect() { device.connects++; this.connected = true; return {getPrimaryService: async s => { assert.equal(s, SERVICE); return service; }}; },
     disconnect() { if (this.connected) { this.connected = false; device.ongattserverdisconnected?.(); } }}};
   return device;
 }
 
 function load() {
-  const nodes = {}, asked = [], device = fakeThermometer('one');
+  const time = {skip: 0}, nodes = {}, asked = [], device = fakeThermometer('one');
   const $ = id => nodes[id] ??= new Element(id);
   const context = vm.createContext({
     document: {getElementById: $, createElement: t => new Element(t), createElementNS: (_, t) => new Element(t)},
     navigator: {bluetooth: {requestDevice: async options => { asked.push(JSON.parse(JSON.stringify(options))); return device; }}},
     fetch: async () => { throw Error('no Mac app here'); },
-    addEventListener() {}, console, DOMException, Uint8Array,
+    addEventListener() {}, console, Date: class extends Date { static now() { return Date.now() + time.skip; } }, DOMException, Uint8Array,
     // Run the page's own waits 20 times faster.
     setTimeout: (f, ms) => { const t = setTimeout(f, ms / 20); t.unref?.(); return t; }, clearTimeout,
     setInterval: (f, ms) => { const t = setInterval(f, ms / 20); t.unref?.(); return t; },
   });
   vm.runInContext(script + '\n;globalThis.page = {direct, CONNECTIONS, state: () => S};', context);
-  return {$, asked, device, page: context.page};
+  return {$, asked, device, time, page: context.page};
 }
 
 const checks = {
@@ -103,11 +104,16 @@ const checks = {
     assert.equal(swift.match(/\.writeValue\(/g).length, 1, 'something in the Mac app writes without going through MacRadio');
     assert.equal(swift.match(/radio\.send\(/g).length, 1, 'something in the Mac app sends without going through request()');
   },
-  async 'Disconnect releases the thermometer and stays disconnected'() {
-    const {device, $, page} = load();
+  async 'an old reading turns grey, and Disconnect releases the thermometer and stays disconnected'() {
+    const {device, $, page, time} = load();
     await until(() => page.state().connection === 'off', 'the page never settled');
     $('choose').onclick();
     await until(() => page.state().connection === 'connected', 'never connected');
+    const temp = () => $('probes').querySelectorAll('p')[0];
+    device.measure();
+    await until(() => temp().textContent === '21.5°C' && temp().className === 'temp', 'the reading never showed');
+    time.skip = 31000;
+    await until(() => temp().textContent === '21.5°C' && temp().className === 'temp old' && !$('banner').hidden, 'a reading 31 seconds old didn’t turn grey with a reason');
     device.gatt.disconnect();  // out of range: this should reconnect
     await until(() => device.connects === 2 && device.gatt.connected, 'didn’t reconnect after losing contact');
     await until(() => page.state().connection === 'connected', 'never recovered');

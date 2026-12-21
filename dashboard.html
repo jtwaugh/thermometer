@@ -55,6 +55,9 @@ input[type=text] { width: 100%; font: 400 19px var(--dial); padding: 7px 10px; c
 .key { width: 18px; height: 4px; border-radius: 2px; background: var(--c); }
 .tin { --size: clamp(50px, min(12vh, 5.2vw), 112px); }
 .temp { font: 400 var(--size)/1.05 var(--dial); letter-spacing: -.02em; margin: 0; }
+.temp.old { color: var(--soft); } .old ~ .rail .fill { background: var(--soft); }
+.age { margin-left: auto; font-size: 14px; font-weight: 500; color: var(--soft); }
+.edit { display: none; }
 .temp.none { font: 500 22px/1.3 var(--text); letter-spacing: 0; color: var(--soft); height: calc(var(--size) * 1.05); display: flex; align-items: center; }
 .say { min-height: 1.45em; margin: 0 0 4px; color: var(--soft); }
 .rail { position: relative; height: 44px; margin: 0 6px; }
@@ -98,17 +101,18 @@ table { border-collapse: collapse; font-variant-numeric: tabular-nums; } th, td 
 #deviceSay { flex: 1 1 220px; margin: 0; font-size: 14px; line-height: 1.3; }
 @media (max-width: 1020px) { .tin { display: block; } }  /* too narrow for the alarm beside a three-digit temperature */
 @media (max-width: 860px) {
-  main { padding: 10px 12px; gap: 10px; }
+  main { padding: 10px 12px; gap: 10px; height: auto; min-height: 0; }
   header { font-size: 14px; } header > div { gap: 4px 12px; } h1 { font-size: 17px; white-space: nowrap; }
-  /* Swipe between probes; the next one peeks in from the side. */
-  .probes { grid-template-columns: 90% 90%; overflow-x: auto; scroll-snap-type: x mandatory; gap: 10px; scrollbar-width: none; }
-  .tin { scroll-snap-align: center; padding: 6px 14px; display: block; --size: clamp(50px, 9vh, 84px); }
+  /* Both probes, one above the other. Each alarm opens from its button, so that the two temperatures fit on one screen. */
+  .probes { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .tin { padding: 8px 14px; display: block; --size: clamp(60px, 11vh, 96px); }
+  .edit { display: block; width: 100%; margin: 4px 0; padding: 10px; } .tin form { display: none; margin: 8px 0 4px; } .tin.editing form { display: grid; }
+  .tin form .seg label span { padding: 9px 15px; } .tin form .row button { padding: 11px 14px; } .tin form input[type=number] { padding: 6px 9px; }
   #chart .head { gap: 6px 10px; justify-content: space-between; } .head h2 { font-size: 15px; } .legend { gap: 10px; font-size: 13px; }
   #deviceSay.tip { display: none; } .rail { margin-bottom: 5px; }
   .flat { padding: 10px 14px; }
   #banner { flex-wrap: wrap; gap: 8px 10px; padding: 9px 14px; justify-content: flex-start; } #banner span { flex: 1 1 170px; } #banner:has(#connect:not([hidden])):has(#different:not([hidden]), #join:not([hidden])) span { flex-basis: 100%; } #banner button { padding: 8px 12px; }
-  #chart { min-height: 190px; }
-  #banner:not([hidden], .ringing) ~ .probes form { display: none; }  /* no thermometer to set, and this keeps it to one screen */
+  #chart { flex: none; height: 300px; order: 1; }
   .seg label span { padding: 5px 11px; }
   .device { gap: 8px 14px; } .device button { padding: 8px 12px; } #deviceSay { flex-basis: 100%; }
 }
@@ -195,6 +199,12 @@ const show = c => F() ? c * 9 / 5 + 32 : c;                       // °C from th
 const toC = v => F() ? (v - 32) * 5 / 9 : v;
 const deg = (c, d = 1) => c == null ? 'no reading' : show(c).toFixed(d).replace(/\.0$/, d ? '.0' : '') + '°';
 const set = c => { const v = Math.round(show(c) * (F() ? 1 : 10)) / (F() ? 1 : 10); return v; };  // alarm temps: whole °F
+// `at` is when a reading was taken by this device's own clock. It comes from the reading's age, because the clock of the
+// computer with the thermometer may be wrong. Counting from when we asked means a slow answer never looks newer than it is.
+const dated = (s, asked, more = 0) => { if (s.reading) s.reading.at = asked - ((s.reading.age ?? Math.max(0, asked / 1000 - s.reading.time)) + more) * 1000; return s; };
+const OLD = 30;  // seconds without a reading before the numbers turn grey
+const age = () => S.reading ? Math.max(0, (Date.now() - S.reading.at) / 1000) : Infinity;
+const ago = s => s < 60 ? `${Math.floor(s)} s ago` : s < 3600 ? `${Math.floor(s / 60)} min ago` : `${Math.floor(s / 3600)} h ago`;
 const clock = (t, s) => new Date(t * 1000).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit', ...(s && {second: '2-digit'})});
 
 function segment(box, name, options, pick) {
@@ -213,15 +223,18 @@ const CONNECTIONS = ['off', 'choosing', 'connecting', 'connected', 'lost', 'bloc
 // Three ways to reach the thermometer, with the same three calls: state(), history(since), post(path, body).
 // `local` is the Mac service that served this page. `direct` is the browser's own Bluetooth, for a hosted copy.
 // `shared` is a cook that another browser shares, for a device that joined it.
+const away = () => !['127.0.0.1', 'localhost'].includes(globalThis.location?.hostname);  // a phone with the Mac's page
+const unreachable = () => away() ? 'Can’t reach your Mac. It may be asleep or offline, or this phone may be' : 'The dashboard isn’t running. Start it with ./dashboard.sh';
 const local = {
-  state: () => fetch('/api/state').then(r => r.json()),
-  history: since => fetch('/api/history?since=' + since).then(r => r.json()),
+  state: () => { const asked = Date.now(); return fetch('/api/state', {signal: AbortSignal.timeout(10000)}).then(r => r.json()).then(s => dated(s, asked)); },
+  history: since => fetch('/api/history?since=' + since, {signal: AbortSignal.timeout(10000)}).then(r => r.json()),
   async post(path, body) {
+    const asked = Date.now();
     let r, o;
     try { r = await fetch('/api/' + path, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(body)}); o = await r.json(); }
-    catch { throw Error("The dashboard isn't running. Start it with ./dashboard.sh"); }
+    catch { throw Error(unreachable()); }
     if (!r.ok) throw Error(o.error);
-    return o;
+    return dated(o, asked);
   },
   alertKey: () => fetch('/api/alerts/key').then(r => r.json()).then(o => o.key),
 };
@@ -322,7 +335,7 @@ const direct = (() => {  // keep in step with thermo.swift, which documents the 
     if (hex(alarms[probe]) !== hex(want)) throw Error("The thermometer didn't keep the alarm");
   }
   const connection = () => choosing ? 'choosing' : ready ? 'connected' : device ? (hadContact ? 'lost' : 'connecting') : blocked ? 'blocked' : 'off';
-  const state = async () => ({connection: connection(), problem, name: device?.name || '', firmware, reading, id: device?.id || '', ...(ready && {
+  const state = async () => ({connection: connection(), problem, name: device?.name || '', firmware, reading: reading && dated({reading: {...reading, age: Date.now() / 1000 - reading.time}}, Date.now()).reading, id: device?.id || '', ...(ready && {
     units: status[0] === ON ? 'C' : 'F', beeper: status[1] === ON,
     alarms: [1, 2].map(p => { const a = alarms[p], mode = Object.keys(MODES).find(m => MODES[m] === a[1]) || 'other';
       return {probe: p, mode, high: decode(a[2], a[3]), low: mode === 'range' ? decode(a[4], a[5]) : null, raw: hex(a.slice(1))}; }),
@@ -373,11 +386,12 @@ const shared = (() => {
   const SAID = {off: 'The thermometer was disconnected on the computer', lost: 'The computer lost contact with the thermometer', blocked: 'The computer can’t use Bluetooth right now'};
   let me = null, rows = [], next = 0, got, role;
   async function read(changes) {
-    const mine = me, o = await ask('read', me, {from: next, changes});
+    const mine = me, asked = Date.now(), o = await ask('read', me, {from: next, changes});
     if (mine !== me) throw Error('Joined another cook');
     role = o.role;
     if (o.next > next) { rows.push(...o.readings.slice(next - o.next)); next = o.next; }
     const quiet = o.age == null || o.age > 30, connection = quiet && o.state.connection !== 'off' ? 'lost' : o.state.connection ?? 'connecting';
+    dated(o.state, asked, o.age ?? 0);
     return {...o, state: {...o.state, id: me.id, connection, problem: connection === 'connected' ? '' : quiet && connection === 'lost' ? 'The computer sharing this cook has gone quiet. It may be asleep, offline or have the page closed' : SAID[connection] ?? 'The computer is connecting to the thermometer'}};
   }
   return {
@@ -521,7 +535,7 @@ async function send(path, body, say, done) {
 
 const probes = [1, 2].map(n => {
   const p = {n, dirty: false};
-  p.temp = el('p', {className: 'temp'}); p.say = el('p', {className: 'say'});
+  p.age = el('span', {className: 'age'}); p.temp = el('p', {className: 'temp'}); p.say = el('p', {className: 'say'});
   p.fill = el('div', {className: 'fill'}); p.band = el('div', {className: 'band', hidden: true});
   p.lo = el('span', {style: 'left:0;transform:none'}); p.hi = el('span', {style: 'left:auto;right:0;transform:none'});
   const seg = el('div', {className: 'seg'});
@@ -542,8 +556,11 @@ const probes = [1, 2].map(n => {
     }
     if (await send('alarm', b, p.result, p.mode === 'off' ? 'Alarm turned off.' : 'Alarm set.')) { p.dirty = false; draw(); }
   });
-  const tin = el('article', {className: 'tin'}, el('h2', {}, el('i', {className: 'key'}), 'Probe ' + n), p.temp, p.say,
-    el('div', {className: 'rail', ariaHidden: 'true'}, el('div', {className: 'track'}, p.fill), p.band, p.lo, p.hi), form);
+  const open = on => { p.editing = on; tin.className = on ? 'tin editing' : 'tin'; p.edit.textContent = on ? 'Close' : 'Change alarm'; p.edit.setAttribute('aria-expanded', on); };
+  p.edit = el('button', {type: 'button', className: 'plain edit', onclick: () => open(!p.editing)});  // on a phone; wider screens always show the alarm
+  const tin = el('article', {className: 'tin'}, el('h2', {}, el('i', {className: 'key'}), 'Probe ' + n, p.age), p.temp, p.say,
+    el('div', {className: 'rail', ariaHidden: 'true'}, el('div', {className: 'track'}, p.fill), p.band, p.lo, p.hi), p.edit, form);
+  open(false);
   tin.style.setProperty('--c', `var(--p${n})`);
   $('probes').append(tin);
   return p;
@@ -703,24 +720,25 @@ function drawBluetooth() {
 
 function draw() {
   drawBluetooth(); drawSharing();
-  const c = S.connection, ok = c === 'connected', r = S.reading, ringing = ok && r && r.ringing.length > 0;
+  const c = S.connection, ok = c === 'connected', r = S.reading, old = age() > OLD, ringing = ok && r && !old && r.ringing.length > 0;
+  const last = r && c !== 'off' && c !== 'choosing';  // out of contact, the last reading stays, with its age
   $('name').textContent = S.name ? 'ThermoPro ' + S.name : 'Thermometer';
-  $('info').textContent = ok && r ? `Battery ${r.battery}%, updated ${clock(r.time, true)}` : 'Not connected';
-  $('banner').hidden = ok && !ringing; $('banner').className = ringing ? 'ringing' : ''; const watching = link === shared && !shared.mayChange(); $('bannerSnooze').hidden = !ringing || watching;
+  $('info').textContent = ok && r ? `Battery ${r.battery}%` : ok ? '' : 'Not connected';
+  $('banner').hidden = ok && !ringing && !(r && old); $('banner').className = ringing ? 'ringing' : ''; const watching = link === shared && !shared.mayChange(); $('bannerSnooze').hidden = !ringing || watching;
   const ask = link !== shared && (c === 'off' || (c === 'blocked' && link === direct)), able = link === local || !!navigator.bluetooth;
   $('connect').hidden = !(ask && able); $('join').hidden = !(ask && link === direct && !cook); $('different').hidden = !(link === local && S.id && !ok && c);
   $('banner').firstChild.textContent = ask && notice ? notice + '.' : ask ? (S.problem ? S.problem.replace(/\.?$/, '.') : 'Turn the thermometer on, then connect to it.')
-    : ringing ? `Probe ${r.ringing.join(' and probe ')}’s alarm is ringing.` : (S.problem || (c === 'choosing' ? 'Choose your thermometer' : 'Connecting')) + (link === shared ? '.' : c === 'lost' || c === 'connecting' ? '. Check that it’s on, nearby, and not connected to the phone app.' : '');
+    : ringing ? `Probe ${r.ringing.join(' and probe ')}’s alarm is ringing.` : ok ? 'No new reading from the thermometer. Check that it’s on and nearby.' : (S.problem || (c === 'choosing' ? 'Choose your thermometer' : 'Connecting')) + (link === shared ? '.' : c === 'lost' || c === 'connecting' ? '. Check that it’s on, nearby, and not connected to the phone app.' : '');
   $('device').disabled = !ok || busy || watching;
   if (ok && !busy) { setUnits(S.units); setBeeper(S.beeper); }
   const max = F() ? 400 : 200, min = F() ? 32 : 0, at = c => Math.max(0, Math.min(100, (show(c) - min) / (max - min) * 100));
   for (const p of probes) {
-    const c = ok && r ? r.probes[p.n - 1] : null, a = ok && S.alarms?.find(a => a.probe === p.n);
-    p.temp.className = c == null ? 'temp none' : 'temp';
-    p.temp.textContent = c == null ? (ok ? 'Plug in a probe to see its temperature' : 'Waiting for the thermometer') : deg(c) + (F() ? 'F' : 'C');
+    const c = last ? r.probes[p.n - 1] : null, a = ok && S.alarms?.find(a => a.probe === p.n);
+    p.temp.className = c == null ? 'temp none' : old ? 'temp old' : 'temp';
+    p.temp.textContent = c == null ? (ok || last ? 'Plug in a probe to see its temperature' : 'Waiting for the thermometer') : deg(c) + (F() ? 'F' : 'C');
     p.fill.style.width = c == null ? 0 : at(c) + '%';
     p.lo.textContent = min + '°'; p.hi.textContent = max + '°';
-    p.fields.disabled = !ok || busy || watching;
+    p.fields.disabled = !ok || busy || watching; p.edit.hidden = watching;
     const live = a && a.mode !== 'off' && a.high != null;
     p.band.hidden = !live;
     if (live) { const lo = a.low ?? a.high; p.band.className = a.low == null ? 'band single' : 'band'; p.band.style.left = at(lo) + '%'; p.band.style.width = at(a.high) - at(lo) + '%'; }
@@ -739,6 +757,14 @@ function draw() {
     p.button.textContent = p.mode === 'off' ? 'Turn off alarm' : 'Set alarm';
     p.button.hidden = p.mode === 'off' && !!a && a.mode === 'off';
   }
+  drawnOld = old; drawAge();
+}
+let drawnOld;
+// Every second, and when a phone comes back to the page, so that an old number never looks current.
+function drawAge() {
+  if (drawnOld !== age() > OLD) return draw();
+  const text = S.reading && S.connection !== 'off' && S.connection !== 'choosing' ? ago(age()) : '';
+  for (const p of probes) if (p.age.textContent !== text) p.age.textContent = text;
 }
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -801,12 +827,15 @@ async function poll() {
   } catch (e) {
     if (from !== link) return;
     if (e.over) return leaveCook(e.message);
-    if (before === changes) S = link === shared ? {...S, connection: 'lost', problem: e.message} : {problem: 'The dashboard isn’t running. Start it with ./dashboard.sh'};
+    // A phone's connection drops for a moment now and then. That matters once the reading is old.
+    if (before === changes && !(age() <= OLD && (link === shared || away()))) S = {...S, connection: link === shared ? 'lost' : undefined, problem: link === shared ? e.message : unreachable()};
   }
   if (link === direct) sendCook();
   draw(); plot();
 }
 addEventListener('resize', plot);
+addEventListener('visibilitychange', drawAge);
+setInterval(drawAge, 1000);
 addEventListener('hashchange', () => { if (!cook) location.reload(); });  // a link to a shared cook, opened in this tab
 draw();
 pickLink().then(async l => { link = l; if (l !== direct) setupAlerts().catch(() => {}); for (;;) { if (link !== shared || !document.hidden) await poll(); await new Promise(r => setTimeout(r, link === shared ? 5000 : 1500)); } });

@@ -451,7 +451,7 @@ final class Thermometer {
                 }
             }
             if let r = history.last {
-                o["reading"] = ["time": r.time, "battery": r.battery, "units": r.units, "ringing": (1...2).filter { r.alarms >> (Int(channel($0)) - 1) & 1 == 1 }, "probes": r.probes.map(number)]
+                o["reading"] = ["time": r.time, "age": clock.now - r.time, "battery": r.battery, "units": r.units, "ringing": (1...2).filter { r.alarms >> (Int(channel($0)) - 1) & 1 == 1 }, "probes": r.probes.map(number)]
             }
             return o
         }

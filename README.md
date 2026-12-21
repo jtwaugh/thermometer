@@ -10,7 +10,7 @@ Open <https://thermometer.jtwaugh.com> in Chrome or Edge on a computer or Androi
 
 Click **Share this cook** to follow it from your phone or let friends watch. It needs no account and no Mac app. The computer must stay awake, near the thermometer, with the page open.
 
-- **Your phone:** scan the QR code, or open the page and type the code. That phone can change alarms and settings.
+- **Your phone:** scan the QR code, or open the page and type the code. That phone can change alarms and settings. It shows both probes, one above the other, and how old the reading is. After 30 seconds without a new one, the numbers turn grey and the page says why.
 - **Friends:** send them the link. They can only watch.
 - **Alerts:** tap **Get alerts here** on any device that joined. On an iPhone, first tap Share, then **Add to Home Screen**, open it from there, and join by typing a code.
 
