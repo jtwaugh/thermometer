@@ -1,7 +1,7 @@
 {
   "framework": null,
   "installCommand": "",
-  "buildCommand": "mkdir -p public && cp dashboard.html public/index.html",
+  "buildCommand": "node check_page.mjs && mkdir -p public && cp dashboard.html public/index.html",
   "outputDirectory": "public",
   "headers": [
     {
