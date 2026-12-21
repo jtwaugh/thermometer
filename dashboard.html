@@ -1,0 +1,408 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Thermometer</title>
+<style>
+/* Enamel roasting tin: white enamel, cobalt rim, dial numerals. */
+:root {
+  color-scheme: light;
+  --counter: #dfe6ea; --enamel: #ffffff; --rim: #1f3f8f; --ink: #191919; --soft: #5b6268; --line: #d3dade;
+  --p1: #257de0; --p2: #f47230; --alert: #dc3c3d; --on-rim: #ffffff;
+  --dial: "DIN Alternate", "Bahnschrift", "Avenir Next", sans-serif;
+  --text: "Avenir Next", "Segoe UI", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root { color-scheme: dark; --counter: #101a33; --enamel: #191919; --rim: #4a6fd0; --ink: #efefef; --soft: #a6abb0; --line: #383d42; --p1: #338ced; --p2: #e76624; }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--counter); color: var(--ink); font: 500 16px/1.45 var(--text); }
+/* One screen: everything keeps its height except the chart, which takes what is left. */
+main { max-width: 1280px; height: 100dvh; min-height: 600px; margin: 0 auto; padding: 14px 20px; display: flex; flex-direction: column; gap: 14px; }
+main > * { flex: none; }
+header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 24px; }
+h1 { font-size: 22px; font-weight: 600; margin: 0; }
+h2 { font-size: 17px; font-weight: 600; margin: 0; }
+.quiet { color: var(--soft); }
+#banner { background: var(--rim); color: var(--on-rim); padding: 9px 18px; border-radius: 8px; display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 54px; }
+#banner.ringing { background: var(--alert); }
+[hidden] { display: none !important; }
+.probes { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.tin { background: var(--enamel); border: 5px solid var(--rim); border-radius: 22px; padding: 12px 20px 10px; min-width: 0; }
+.tin { display: grid; grid-template: 'name form' auto 'temp form' auto 'say form' 1fr 'rail rail' auto / 1fr 266px; column-gap: 14px; }
+.tin > h2 { grid-area: name; } .tin > .temp { grid-area: temp; } .tin > .say { grid-area: say; } .tin > .rail { grid-area: rail; } .tin > form { grid-area: form; }
+.tin > h2 { display: flex; align-items: center; gap: 10px; }
+.key { width: 18px; height: 4px; border-radius: 2px; background: var(--c); }
+.tin { --size: clamp(50px, min(12vh, 6.4vw), 112px); }
+.temp { font: 400 var(--size)/1.05 var(--dial); letter-spacing: -.02em; margin: 0; }
+.temp.none { font: 500 22px/1.3 var(--text); letter-spacing: 0; color: var(--soft); height: calc(var(--size) * 1.05); display: flex; align-items: center; }
+.say { min-height: 1.45em; margin: 0 0 4px; color: var(--soft); }
+.rail { position: relative; height: 44px; margin: 0 6px; }
+.rail .track { position: absolute; inset: 14px 0 auto; height: 10px; border-radius: 5px; background: var(--line); overflow: hidden; }
+.rail .fill { height: 100%; background: var(--c); width: 0; transition: width .6s; }
+.rail .band { position: absolute; top: 6px; height: 26px; border: solid var(--ink); border-width: 0 2px; min-width: 2px; }
+.rail .band.single { border-width: 0 0 0 2px; }
+.rail span { position: absolute; top: 30px; font-size: 13px; color: var(--soft); transform: translateX(-50%); }
+form { display: grid; gap: 6px; }
+.foot { min-height: 38px; } .foot p { font-size: 14px; line-height: 1.3; min-height: 0; }
+.seg { position: relative; display: inline-flex; border: 1.5px solid var(--rim); border-radius: 9px; overflow: hidden; width: fit-content; }
+.seg label { cursor: pointer; }
+.seg input { position: absolute; opacity: 0; pointer-events: none; }
+.seg label span { display: block; padding: 5px 15px; }
+.seg input:checked + span { background: var(--rim); color: var(--on-rim); }
+.seg input:focus-visible + span { outline: 3px solid var(--p2); outline-offset: -4px; }
+fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.row { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; min-height: 60px; }
+.row button { padding: 8px 12px; }
+.row label { display: grid; gap: 3px; font-size: 14px; color: var(--soft); }
+input[type=number] { width: 76px; font: 400 21px var(--dial); padding: 3px 9px; color: var(--ink); background: transparent; border: 1.5px solid var(--soft); border-radius: 9px; }
+button { font: 600 15px var(--text); color: var(--on-rim); background: var(--rim); border: 0; border-radius: 9px; padding: 8px 18px; cursor: pointer; }
+button.plain { color: var(--ink); background: transparent; box-shadow: inset 0 0 0 1.5px var(--rim); }
+#banner button { background: #fff; color: #191919; }
+button:focus-visible, input:focus-visible, #table:focus-visible { outline: 3px solid var(--p2); outline-offset: 2px; }
+:disabled { opacity: .45; cursor: default; }
+.flat { background: var(--enamel); border-radius: 12px; padding: 12px 20px; min-width: 0; }
+#chart { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+.head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 20px; margin-bottom: 6px; }
+.head h2 { flex: 1; white-space: nowrap; }
+.legend { display: flex; gap: 18px; font-size: 14px; } .legend span { display: flex; align-items: center; gap: 7px; }
+#plot, #table { position: relative; flex: 1 1 0; min-height: 0; } #plot svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+#table { overflow: auto; }
+#plot text { fill: var(--soft); font: 500 12.5px var(--text); }
+#tip { position: absolute; top: 6px; pointer-events: none; background: var(--enamel); border: 1px solid var(--line); border-radius: 8px; padding: 7px 11px; font-size: 14px; white-space: nowrap; }
+#tip div { display: flex; align-items: center; gap: 7px; } #tip b { font: 400 18px var(--dial); }
+table { border-collapse: collapse; font-variant-numeric: tabular-nums; } th, td { text-align: left; padding: 3px 28px 3px 0; font-weight: 500; } th { color: var(--soft); }
+.device { display: flex; flex-wrap: wrap; gap: 8px 22px; align-items: center; }
+.device > div { display: flex; align-items: center; gap: 9px; }
+.device .label { font-size: 14px; color: var(--soft); }
+#deviceSay { flex: 1 1 220px; margin: 0; font-size: 14px; line-height: 1.3; }
+@media (max-width: 860px) {
+  main { padding: 10px 12px; gap: 10px; }
+  header { font-size: 14px; flex-wrap: nowrap; } h1 { font-size: 17px; white-space: nowrap; }
+  /* Swipe between probes; the next one peeks in from the side. */
+  .probes { grid-template-columns: 90% 90%; overflow-x: auto; scroll-snap-type: x mandatory; gap: 10px; scrollbar-width: none; }
+  .tin { scroll-snap-align: center; padding: 6px 14px; display: block; --size: clamp(50px, 9vh, 84px); }
+  #chart .head { gap: 6px 10px; justify-content: space-between; } .head h2 { font-size: 15px; } .legend { gap: 10px; font-size: 13px; }
+  #deviceSay.tip { display: none; } .rail { margin-bottom: 5px; }
+  .flat { padding: 10px 14px; }
+  .seg label span { padding: 5px 11px; }
+  .device { gap: 8px 14px; } .device button { padding: 8px 12px; } #deviceSay { flex-basis: 100%; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<main>
+  <header><h1 id="name">Thermometer</h1><span class="quiet" id="info"></span></header>
+  <div id="banner" role="status" hidden><span></span><button type="button" id="bannerSnooze">Snooze alarm</button><button type="button" id="connect" hidden>Connect thermometer</button></div>
+  <section class="probes" id="probes"></section>
+  <section class="flat" id="chart">
+    <div class="head"><h2>Temperature history</h2>
+      <div class="legend"><span><i class="key" style="--c:var(--p1)"></i>Probe 1</span><span><i class="key" style="--c:var(--p2)"></i>Probe 2</span></div>
+      <fieldset class="seg" id="span" aria-label="Time shown"></fieldset>
+      <fieldset class="seg" id="view" aria-label="Show as"></fieldset>
+    </div>
+    <div id="plot"></div>
+    <div id="table" tabindex="0" hidden><table><thead><tr><th>Time</th><th>Probe 1</th><th>Probe 2</th></tr></thead><tbody id="rows"></tbody></table></div>
+  </section>
+  <section class="flat"><fieldset id="device" class="device">
+    <div><span class="label">Units</span><div class="seg" id="units"></div></div>
+    <div><span class="label">Beeper</span><div class="seg" id="beeper"></div></div>
+    <button type="button" class="plain" id="backlight">Light up the screen</button>
+    <button type="button" class="plain" id="snooze">Snooze alarm</button>
+    <p class="quiet tip" id="deviceSay" role="status">Snoozing silences a ringing alarm until it goes off again.</p>
+  </fieldset></section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+let S = {connected: false}, history = [], minutes = 15, busy = false;
+const F = () => S.units === 'F';
+const show = c => F() ? c * 9 / 5 + 32 : c;                       // °C from the device to display units
+const toC = v => F() ? (v - 32) * 5 / 9 : v;
+const deg = (c, d = 1) => c == null ? 'no reading' : show(c).toFixed(d).replace(/\.0$/, d ? '.0' : '') + '°';
+const set = c => { const v = Math.round(show(c) * (F() ? 1 : 10)) / (F() ? 1 : 10); return v; };  // alarm temps: whole °F
+const clock = (t, s) => new Date(t * 1000).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit', ...(s && {second: '2-digit'})});
+
+function segment(box, name, options, pick) {
+  for (const [value, text] of options) {
+    const input = el('input', {type: 'radio', name, value});
+    input.addEventListener('change', () => pick(value));
+    box.append(el('label', {}, input, el('span', {textContent: text})));
+  }
+  return v => { for (const i of box.querySelectorAll('input')) i.checked = i.value === String(v); };
+}
+
+// Two ways to reach the thermometer, with the same three calls: state(), history(since), post(path, body).
+// `local` is the Mac service that served this page. `direct` is the browser's own Bluetooth, for a hosted copy.
+const local = {
+  state: () => fetch('/api/state').then(r => r.json()),
+  history: since => fetch('/api/history?since=' + since).then(r => r.json()),
+  async post(path, body) {
+    let r, o;
+    try { r = await fetch('/api/' + path, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(body)}); o = await r.json(); }
+    catch { throw Error("The dashboard isn't running. Start it with ./dashboard.sh"); }
+    if (!r.ok) throw Error(o.error);
+    return o;
+  },
+};
+
+const direct = (() => {  // keep in step with thermo.swift, which documents the protocol
+  const id = n => `1086fff${n}-3343-4817-8bb2-b32206336ce8`;
+  const HELLO = 0x01, LIGHT = 0x02, UNITS = 0x20, BEEPER = 0x21, SET_ALARM = 0x23, GET_ALARM = 0x24, STATUS = 0x26, SNOOZE = 0x27, TEMPS = 0x30, FIRMWARE = 0x41;
+  const KEY = [0x8a, 0x7a, 0x13, 0xb7, 0x3e, 0xd6, 0x8b, 0x67, 0xc2], ON = 0x0c, OFF = 0x0f, MODES = {off: 0x00, target: 0x0a, range: 0x82};
+  const GONE = "The thermometer isn't connected";
+  let device, writer, ready = false, opening = false, problem = '', status = [], alarms = {}, readings = [], reading, firmware = '', heard = 0, waiting, queue = Promise.resolve();
+  const hex = b => [...b].map(x => x.toString(16).padStart(2, '0')).join('');
+  const pause = ms => new Promise(r => setTimeout(r, ms));
+  const channel = probe => probe * 2;  // the TP920's probes are channels 2 and 4; alarms on 1 and 3 never ring
+  const decode = (hi, lo) => {
+    const d = [(hi & 0x7f) >> 4, hi & 15, lo >> 4, lo & 15];
+    return d.some(x => x > 9) ? null : (hi & 0x80 ? -1 : 1) * d.reduce((a, x) => a * 10 + x, 0) / 10;
+  };
+  const encode = c => { const d = [...String(Math.round(c * 10)).padStart(4, '0')].map(Number); return [d[0] << 4 | d[1], d[2] << 4 | d[3]]; };
+  const inTurn = job => { const run = queue.then(job); queue = run.catch(() => {}); return run; };  // one command at a time
+
+  function receive(e) {
+    const v = e.target.value, b = new Uint8Array(v.buffer, v.byteOffset, v.byteLength), end = b[1] + 2;
+    if (b.length < 3 || b.length <= end || (b.slice(0, end).reduce((a, x) => a + x, 0) & 255) !== b[end]) return;
+    const d = [...b.slice(2, end)]; heard = Date.now();
+    if (b[0] === TEMPS && d.length >= 15) {
+      reading = {time: heard / 1000, battery: d[0], units: d[1] === ON ? 'C' : 'F', ringing: [1, 2].filter(p => d[2] >> (channel(p) - 1) & 1), probes: [decode(d[5], d[6]), decode(d[9], d[10])]};
+      readings.push([reading.time, ...reading.probes]); if (readings.length > 30000) readings.splice(0, 5000);  // about 12 hours
+    } else if (waiting && waiting.cmd === b[0] && waiting.start.every((x, i) => d[i] === x)) waiting.done(d);
+  }
+  // Send a command and wait for the thermometer's own reply, which must begin with the first `echo` bytes sent.
+  async function request(cmd, data = [], echo = 0) {
+    if (!device?.gatt.connected) throw Error(GONE);
+    const frame = [cmd, data.length, ...data]; frame.push(frame.reduce((a, x) => a + x, 0) & 255);
+    let timer;
+    const reply = new Promise((done, fail) => { waiting = {cmd, start: data.slice(0, echo), done}; timer = setTimeout(() => fail(Error("The thermometer didn't answer")), 5000); });
+    reply.catch(() => {});
+    try { await writer.writeValueWithResponse(new Uint8Array(frame)); return await reply; }
+    catch (e) { throw e instanceof DOMException ? Error('Lost contact with the thermometer') : e; }
+    finally { clearTimeout(timer); waiting = null; }
+  }
+  async function refresh() {
+    const s = await request(STATUS), a = {};
+    for (const p of [1, 2]) a[p] = await request(GET_ALARM, [channel(p)], 1);
+    status = s; alarms = a;
+  }
+  async function open() {
+    const service = await (await device.gatt.connect()).getPrimaryService(id(0));
+    writer = await service.getCharacteristic(id(1));
+    const notes = await service.getCharacteristic(id(2));
+    notes.oncharacteristicvaluechanged = receive;
+    await notes.startNotifications();
+    await inTurn(async () => { await request(HELLO, KEY); firmware = hex(await request(FIRMWARE)); await refresh(); });
+    heard = Date.now(); problem = ''; ready = true;
+  }
+  async function keepOpen() {
+    if (opening) return;
+    opening = true;
+    while (!ready) {
+      try { await open(); } catch { device.gatt.disconnect(); problem = 'Looking for the thermometer'; await pause(3000); }
+    }
+    opening = false;
+    if (!device.gatt.connected) lost();
+  }
+  function lost() { ready = false; problem = 'Lost contact with the thermometer'; waiting = null; keepOpen(); }
+  setInterval(() => {
+    if (!ready) return;
+    if (Date.now() - heard > 20000) device.gatt.disconnect();
+    else inTurn(refresh).catch(() => {});  // pick up changes made with the thermometer's own buttons
+  }, 15000);
+
+  async function setAndCheck(cmd, value, i) {
+    await request(cmd, [value]); await refresh();
+    if (status[i] !== value) throw Error("The thermometer didn't keep the setting");
+  }
+  async function setAlarm({probe, mode, high, low}) {
+    const temp = v => { if (!(v >= 0 && v <= 300)) throw Error('Alarm temperatures must be between 0 and 300 °C (32 and 572 °F)'); return encode(v); };
+    const ch = channel(probe);
+    let temps;
+    if (mode === 'target') temps = [...temp(high), 0, 0];
+    else if (mode === 'range') { temps = [...temp(high), ...temp(low)]; if (decode(temps[2], temps[3]) >= decode(temps[0], temps[1])) throw Error('The low temperature must be below the high one'); }
+    else temps = (await request(GET_ALARM, [ch], 1)).slice(2);  // turning it off keeps the saved temperatures
+    const want = [ch, MODES[mode], ...temps];
+    await request(SET_ALARM, want, 1); await refresh();
+    if (hex(alarms[probe]) !== hex(want)) throw Error("The thermometer didn't keep the alarm");
+  }
+  const state = async () => ({connected: ready, problem, name: device?.name || '', firmware, reading, ...(ready && {
+    units: status[0] === ON ? 'C' : 'F', beeper: status[1] === ON,
+    alarms: [1, 2].map(p => { const a = alarms[p], mode = Object.keys(MODES).find(m => MODES[m] === a[1]) || 'other';
+      return {probe: p, mode, high: decode(a[2], a[3]), low: mode === 'range' ? decode(a[4], a[5]) : null, raw: hex(a.slice(1))}; }),
+  })});
+  return {
+    state,
+    history: async since => readings.filter(r => r[0] > since),
+    post: (path, body) => inTurn(async () => {
+      if (!ready) throw Error(GONE);
+      await {units: () => setAndCheck(UNITS, body.units === 'C' ? ON : OFF, 0), beeper: () => setAndCheck(BEEPER, body.on ? ON : OFF, 1),
+        backlight: () => request(LIGHT), snooze: () => request(SNOOZE), alarm: () => setAlarm(body)}[path]();
+      return state();
+    }),
+    get chosen() { return !!device; },
+    async choose() {  // browsers only allow this from a click, and show their own device picker
+      try { device = await navigator.bluetooth.requestDevice({filters: [{services: [id(0)]}]}); }
+      catch (e) { if (e.name !== 'NotFoundError') problem = 'The browser blocked Bluetooth. Check that Bluetooth is on and allowed for this browser'; return; }
+      problem = 'Connecting to the thermometer';
+      device.addEventListener('gattserverdisconnected', () => { if (ready) lost(); });
+      keepOpen();
+    },
+  };
+})();
+let link;
+async function pickLink() {
+  try { const s = await local.state(); if ('connected' in s) return local; } catch {}
+  return direct;
+}
+
+async function send(path, body, say, done) {
+  busy = true; say.classList.remove('tip'); say.textContent = 'Sending…';
+  try {
+    S = await link.post(path, body); say.textContent = done; return true;
+  } catch (e) { say.textContent = e.message + '.'; return false; }
+  finally { busy = false; draw(); }
+}
+
+const probes = [1, 2].map(n => {
+  const p = {n, dirty: false};
+  p.temp = el('p', {className: 'temp'}); p.say = el('p', {className: 'say'});
+  p.fill = el('div', {className: 'fill'}); p.band = el('div', {className: 'band', hidden: true});
+  p.lo = el('span', {style: 'left:0;transform:none'}); p.hi = el('span', {style: 'left:auto;right:0;transform:none'});
+  const seg = el('div', {className: 'seg'});
+  p.setMode = segment(seg, 'mode' + n, [['off', 'No alarm'], ['target', 'Target'], ['range', 'Range']], v => { p.mode = v; p.dirty = true; p.result.textContent = ''; draw(); });
+  p.high = el('input', {type: 'number', required: true}); p.low = el('input', {type: 'number', required: true});
+  for (const i of [p.high, p.low]) i.addEventListener('input', () => { p.dirty = true; });
+  p.lowBox = el('label', {}, 'Below', p.low); p.highName = el('span'); p.highBox = el('label', {}, p.highName, p.high);
+  p.button = el('button', {textContent: 'Set alarm'}); p.result = el('p', {className: 'say', style: 'margin:0'}); p.result.setAttribute('role', 'status');
+  p.hint = el('p', {className: 'quiet', style: 'margin:4px 0 0;font-size:14px;line-height:1.3', textContent: 'Rings when the temperature moves out of the range. It stays silent if it starts outside.'});
+  p.fields = el('fieldset', {}, seg, el('div', {className: 'row', style: 'margin-top:6px'}, p.lowBox, p.highBox, p.button));
+  const form = el('form', {noValidate: true}, p.fields, el('div', {className: 'foot'}, p.hint, p.result));
+  form.addEventListener('submit', async e => {
+    e.preventDefault();
+    const b = {probe: n, mode: p.mode};
+    if (p.mode !== 'off') {
+      if (p.high.value === '' || (p.mode === 'range' && p.low.value === '')) { p.result.textContent = 'Enter a temperature first.'; return; }
+      b.high = toC(+p.high.value); if (p.mode === 'range') b.low = toC(+p.low.value);
+    }
+    if (await send('alarm', b, p.result, p.mode === 'off' ? 'Alarm turned off.' : 'Alarm set.')) { p.dirty = false; draw(); }
+  });
+  const tin = el('article', {className: 'tin'}, el('h2', {}, el('i', {className: 'key'}), 'Probe ' + n), p.temp, p.say,
+    el('div', {className: 'rail', ariaHidden: 'true'}, el('div', {className: 'track'}, p.fill), p.band, p.lo, p.hi), form);
+  tin.style.setProperty('--c', `var(--p${n})`);
+  $('probes').append(tin);
+  return p;
+});
+const setSpan = segment($('span'), 'span', [[15, '15 min'], [60, '1 hour'], [720, 'All']], v => { minutes = +v; plot(); });
+const setUnits = segment($('units'), 'units', [['C', '°C'], ['F', '°F']], v => send('units', {units: v}, $('deviceSay'), `Showing °${v} on the thermometer and here.`));
+const setBeeper = segment($('beeper'), 'beeper', [['true', 'On'], ['false', 'Off']], v => send('beeper', {on: v === 'true'}, $('deviceSay'), v === 'true' ? 'Beeper on.' : 'Beeper off. Alarms will be silent.'));
+setSpan(15);
+segment($('view'), 'view', [['chart', 'Chart'], ['table', 'Table']], v => { $('plot').hidden = v === 'table'; $('table').hidden = v !== 'table'; plot(); })('chart');
+$('connect').onclick = () => direct.choose().then(refreshNow);
+$('backlight').onclick = () => send('backlight', {}, $('deviceSay'), 'Screen lit.');
+$('snooze').onclick = $('bannerSnooze').onclick = () => send('snooze', {}, $('deviceSay'), 'Alarm snoozed.');
+
+function draw() {
+  const ok = S.connected, r = S.reading, ringing = ok && r && r.ringing.length > 0;
+  $('name').textContent = S.name ? 'ThermoPro ' + S.name : 'Thermometer';
+  $('info').textContent = ok && r ? `Battery ${r.battery}%, updated ${clock(r.time, true)}` : 'Not connected';
+  $('banner').hidden = ok && !ringing; $('banner').className = ringing ? 'ringing' : ''; $('bannerSnooze').hidden = !ringing;
+  const ask = link === direct && !direct.chosen, able = !!navigator.bluetooth;
+  $('connect').hidden = !(ask && able);
+  $('banner').firstChild.textContent = ask ? (able ? S.problem || 'Turn the thermometer on, then connect and pick it from the list.' : 'This browser can’t use Bluetooth. Open this page in Chrome or Edge on a computer or Android phone.') : ringing ? `Probe ${r.ringing.join(' and probe ')}’s alarm is ringing.` : (S.problem || 'Connecting') + (/^(Looking|Lost|Could not)|disconnected$/.test(S.problem) ? '. Check that it’s on, nearby, and not connected to the phone app.' : '');
+  $('device').disabled = !ok || busy;
+  if (ok && !busy) { setUnits(S.units); setBeeper(S.beeper); }
+  const max = F() ? 400 : 200, min = F() ? 32 : 0, at = c => Math.max(0, Math.min(100, (show(c) - min) / (max - min) * 100));
+  for (const p of probes) {
+    const c = ok && r ? r.probes[p.n - 1] : null, a = ok && S.alarms?.find(a => a.probe === p.n);
+    p.temp.className = c == null ? 'temp none' : 'temp';
+    p.temp.textContent = c == null ? (ok ? 'Plug in a probe to see its temperature' : 'Waiting for the thermometer') : deg(c) + (F() ? 'F' : 'C');
+    p.fill.style.width = c == null ? 0 : at(c) + '%';
+    p.lo.textContent = min + '°'; p.hi.textContent = max + '°';
+    p.fields.disabled = !ok || busy;
+    const live = a && a.mode !== 'off' && a.high != null;
+    p.band.hidden = !live;
+    if (live) { const lo = a.low ?? a.high; p.band.className = a.low == null ? 'band single' : 'band'; p.band.style.left = at(lo) + '%'; p.band.style.width = at(a.high) - at(lo) + '%'; }
+    let t = 'No alarm set';
+    if (live && a.mode === 'range') t = c == null ? `Alarm outside ${set(a.low)}° to ${set(a.high)}°` : c > a.high ? `Above the ${set(a.high)}° limit` : c < a.low ? `Below the ${set(a.low)}° limit` : `Within ${set(a.low)}° to ${set(a.high)}°`;
+    else if (live) t = c == null ? `Alarm at ${set(a.high)}°` : c >= a.high ? `Reached the ${set(a.high)}° target` : `${(show(a.high) - show(c)).toFixed(0)}° to go until ${set(a.high)}°`;
+    p.say.textContent = ok ? t : '';
+    if (a && !p.dirty) {
+      p.mode = a.mode === 'other' ? 'target' : a.mode;
+      const key = [a.raw, S.units].join();
+      if (key !== p.shown) { p.shown = key; p.high.value = a.high ? set(a.high) : ''; p.low.value = a.low != null ? set(a.low) : ''; }
+    }
+    p.setMode(p.mode);
+    p.highBox.hidden = !p.mode || p.mode === 'off'; p.lowBox.hidden = p.mode !== 'range'; p.hint.hidden = p.mode !== 'range' || !!p.result.textContent;
+    p.highName.textContent = p.mode === 'range' ? 'Above' : 'Goes off at';
+    p.button.textContent = p.mode === 'off' ? 'Turn off alarm' : 'Set alarm';
+    p.button.hidden = p.mode === 'off' && !!a && a.mode === 'off';
+  }
+}
+
+const NS = 'http://www.w3.org/2000/svg';
+const svg = (tag, attrs, text) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; return e; };
+let hoverX = null;
+function plot() {
+  const box = $('plot'), W = box.clientWidth || 600, H = Math.max(box.clientHeight, 90), L = 44, R = 64, T = 12, B = 26;
+  const end = Date.now() / 1000, all = history.filter(h => h[0] > end - minutes * 60 && (h[1] != null || h[2] != null));
+  box.replaceChildren();
+  if (all.length < 2) { box.append(el('p', {className: 'quiet', textContent: 'The line appears after a few readings from a plugged-in probe.'})); $('rows').replaceChildren(); return; }
+  const step = Math.ceil(all.length / 600), pts = all.filter((_, i) => i % step === 0 || i === all.length - 1);
+  const limits = (S.alarms || []).filter(a => a.mode !== 'off').flatMap(a => [['high', a.high], ['low', a.low]].filter(x => x[1] != null).map(([k, v]) => ({v: show(v), low: k === 'low', name: `P${a.probe} ${a.mode === 'range' ? k : 'target'} ${set(v)}°`})));
+  const vals = pts.flatMap(h => [h[1], h[2]]).filter(v => v != null).map(show);
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  const pad = Math.max((hi - lo) * .15, 2); lo -= pad; hi += pad;
+  const tick = [1, 2, 5, 10, 20, 50, 100].find(s => (hi - lo) / s <= Math.max(2, Math.min(6, H / 45))) || 100;
+  lo = Math.floor(lo / tick) * tick; hi = Math.ceil(hi / tick) * tick;
+  const t0 = pts[0][0], t1 = pts[pts.length - 1][0], x = t => L + (t - t0) / (t1 - t0) * (W - L - R), y = v => H - B - (v - lo) / (hi - lo) * (H - T - B);
+  const g = svg('svg', {viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': 'Line chart of probe temperatures over time'});
+  for (let v = lo; v <= hi + 1e-9; v += tick) g.append(svg('line', {x1: L, x2: W - R, y1: y(v), y2: y(v), stroke: 'var(--line)'}), svg('text', {x: L - 8, y: y(v) + 4, 'text-anchor': 'end'}, v + '°'));
+  g.append(svg('text', {x: L, y: H - 6}, clock(t0)), svg('text', {x: W - R, y: H - 6, 'text-anchor': 'end'}, clock(t1)));
+  // Alarm lines appear once the temperature is near them, so they never flatten the curve.
+  for (const m of limits) if (m.v >= lo && m.v <= hi) g.append(svg('line', {x1: L, x2: W - R, y1: y(m.v), y2: y(m.v), stroke: 'var(--soft)', 'stroke-width': 1.5, 'stroke-dasharray': '6 4'}), svg('text', {x: L + 6, y: y(m.v) + (m.low ? 15 : -5)}, m.name));
+  const labels = [];
+  for (const i of [1, 2]) {
+    let d = '', last = null, prev = null;
+    for (const h of pts) { if (h[i] == null) { prev = null; continue; } d += (prev && h[0] - prev < 10 * step ? 'L' : 'M') + x(h[0]).toFixed(1) + ' ' + y(show(h[i])).toFixed(1); prev = h[0]; last = h; }
+    if (!last) continue;
+    g.append(svg('path', {d, fill: 'none', stroke: `var(--p${i})`, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round'}));
+    g.append(svg('circle', {cx: x(last[0]), cy: y(show(last[i])), r: 4, fill: `var(--p${i})`, stroke: 'var(--enamel)', 'stroke-width': 2}));
+    labels.push([x(last[0]) + 9, y(show(last[i])) + 4, deg(last[i])]);
+  }
+  if (labels.length < 2 || Math.abs(labels[0][1] - labels[1][1]) > 14) for (const [lx, ly, t] of labels) g.append(svg('text', {x: lx, y: ly, style: 'fill:var(--ink)'}, t));
+  const cross = svg('line', {y1: T, y2: H - B, stroke: 'var(--soft)', visibility: 'hidden'}); g.append(cross);
+  const tip = el('div', {id: 'tip', hidden: true}); box.append(g, tip);
+  const hover = () => {
+    if (hoverX == null) { tip.hidden = true; cross.setAttribute('visibility', 'hidden'); return; }
+    const h = pts.reduce((a, b) => Math.abs(x(b[0]) - hoverX) < Math.abs(x(a[0]) - hoverX) ? b : a), px = x(h[0]);
+    cross.setAttribute('x1', px); cross.setAttribute('x2', px); cross.setAttribute('visibility', 'visible');
+    tip.replaceChildren(clock(h[0], true), ...[1, 2].filter(i => h[i] != null).map(i => { const k = el('i', {className: 'key'}); k.style.setProperty('--c', `var(--p${i})`); return el('div', {}, k, el('b', {textContent: deg(h[i])}), 'Probe ' + i); }));
+    tip.hidden = false; tip.style.left = (px > W / 2 ? px - tip.offsetWidth - 10 : px + 10) + 'px';
+  };
+  g.onpointermove = e => { hoverX = e.clientX - box.getBoundingClientRect().left; hover(); };
+  g.onpointerleave = () => { hoverX = null; hover(); };
+  hover();
+  const every = Math.ceil(all.length / 12), rows = all.filter((_, i) => (all.length - 1 - i) % every === 0).reverse();
+  $('rows').replaceChildren(...rows.map(h => el('tr', {}, el('td', {textContent: clock(h[0], true)}), el('td', {textContent: deg(h[1])}), el('td', {textContent: deg(h[2])}))));
+}
+async function poll() {
+  if (!busy) try {
+    const since = history.length ? history[history.length - 1][0] : 0;
+    const [s, h] = await Promise.all([link.state(), link.history(since)]);
+    if (!busy) S = s;
+    history.push(...h);
+  } catch { S = {connected: false, problem: 'The dashboard isn’t running. Start it with ./dashboard.sh'}; }
+  draw(); plot();
+}
+const refreshNow = poll;
+addEventListener('resize', plot);
+draw();
+pickLink().then(async l => { link = l; for (;;) { await poll(); await new Promise(r => setTimeout(r, 1500)); } });
+</script>
+</body>
+</html>
