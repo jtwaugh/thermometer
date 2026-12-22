@@ -29,6 +29,7 @@ struct MCP {
                  ["probe": ["type": "integer", "enum": [1, 2]], "mode": ["type": "string", "enum": ["off", "target", "range"]],
                   "high_c": celsius("The target, or the top of the range"), "low_c": celsius("The bottom of the range")], required: ["probe", "mode"], readOnly: false),
             tool("snooze", "Snooze", "Silence the alarm that is ringing on the thermometer. The alarm stays set.", readOnly: false),
+            tool("light_screen", "Light up the screen", "Light up the thermometer's own screen for a moment, so that it can be read in the dark.", readOnly: false),
         ]
     }()
 
@@ -95,6 +96,9 @@ struct MCP {
             case "snooze":
                 _ = try call("/api/snooze", [:])
                 out["done"] = "Snoozed"
+            case "light_screen":
+                _ = try call("/api/backlight", [:])
+                out["done"] = "The thermometer's screen is lit"
             default: break  // read_temperatures needs only what follows
             }
         } catch { fail(error) }
@@ -105,7 +109,7 @@ struct MCP {
             out["reading_age_seconds"] = age.map { Int($0.rounded()) as Any } ?? NSNull()
             if age == nil { out["warning"] = "There is no reading yet" }
             else if age! > Self.staleAfter { out["warning"] = "The latest reading is old, so the temperatures may have changed since" }
-            if tool == "read_temperatures" || tool == "set_alarm" || tool == "snooze" {
+            if tool == "read_temperatures" || tool == "set_alarm" || tool == "snooze" || tool == "light_screen" {
                 out["connection"] = s["connection"]
                 if let p = s["problem"] as? String, !p.isEmpty { out["problem"] = p }
                 out["battery_percent"] = r?["battery"]; out["display_units"] = s["units"]
