@@ -33,7 +33,7 @@ const ASKS = {
   connect: {wait: 50, failed: 'It isn’t connected'},
 };
 const GONE = () => new Refused(410, 'AI apps were turned off for this browser');
-const NOT_SHARED = () => new Refused(403, 'The user hasn’t shared their setups with AI apps. They can do that on the page where they turned on AI apps: click AI apps, then turn on “Let AI apps read and add setups”');
+const NOT_SHARED = () => new Refused(403, 'The user hasn’t shared their setups with AI apps. They can do that on the page where they turned on AI apps: click AI apps, then “What apps may do”, then turn on “Let AI apps read and add setups”');
 const ID = /^[\w-]{1,40}$/;
 const plain = code => text(code, 100).toUpperCase().replace(/[^A-Z0-9]/g, '');
 const named = name => text(name, 40).trim() || 'Kitchen';
@@ -235,7 +235,7 @@ export function makeHomes({store, now = () => Date.now() / 1000, sleep = s => ne
     // Asks a browser to do one of ASKS, and waits until it says that it did. Returns what it sent then.
     async ask(id, device, path, body = {}) {
       const {wait, failed, control} = ASKS[path];
-      if (control && !(await load(id))?.home.control) throw new Refused(403, 'The user hasn’t let AI apps change alarms. They can do that on the page where they turned on AI apps: click AI apps, then turn on “Let AI apps change alarms”');
+      if (control && !(await load(id))?.home.control) throw new Refused(403, 'The user hasn’t let AI apps change alarms. They can do that on the page where they turned on AI apps: click AI apps, then “What apps may do”, then turn on “Let AI apps change alarms”');
       await limit('home-ask', id, 30, 600);
       const file = askFile(id, device), before = await store.get(file), last = before && JSON.parse(before.text), live = async () => JSON.parse((await store.get(liveFile(id, device)))?.text ?? '{}');
       const ask = {id: token(), at: now(), path, body: path === 'connect' ? {which: text(body.which, 60)} : {...path === 'cook' ? {version: cleanVersion(body.version)} : cleanChange(path, body), ...body.by && {by: text(body.by, 80)}}};

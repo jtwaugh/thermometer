@@ -52,7 +52,20 @@ select, textarea { width: 100%; font: 500 16px/1.4 var(--text); padding: 7px 10p
 .arrows { display: flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; } .arrows button { padding: 5px 14px; font-size: 20px; line-height: 1.2; }
 #setupForm { gap: 12px; margin-top: 14px; } #setupForm fieldset { display: grid; gap: 12px; } #setupForm label { display: grid; gap: 3px; font-size: 14px; color: var(--soft); }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .probeSet { display: grid; grid-template-columns: minmax(0, 1fr) 118px 172px; gap: 10px; align-items: end; } .probeSet input, .probeSet select { box-sizing: border-box; height: 46px; } .temps { display: flex; gap: 10px; }
-#cookTools { margin-top: 10px; } #cookTools button { padding: 4px 12px; font-size: 14px; }
+#cookTools { margin-top: 10px; } #cookTools button, #import { padding: 4px 12px; font-size: 14px; }
+/* What to do, read at arm's length: where each probe goes, and the temperature that ends the job. */
+#cookingTitle, #aiTitle { font-size: 22px; line-height: 1.25; }
+#setup { font-size: 19px; font-weight: 600; padding: 10px 12px; }
+#plate { list-style: none; margin: 16px 0 0; padding: 0; } #plate li { display: flex; align-items: start; justify-content: space-between; gap: 16px; padding: 12px 0 12px 16px; border-left: 6px solid var(--c); } #plate li + li { margin-top: 10px; }
+#plate small { display: block; font-size: 15px; color: var(--soft); } #plate b { display: block; margin-top: 6px; font-size: 26px; font-weight: 600; line-height: 1.2; overflow-wrap: anywhere; }
+#plate .beep { flex: none; max-width: 60%; text-align: right; } #plate .beep b { margin-top: 0; font: 400 46px/1 var(--dial); letter-spacing: -.01em; } #plate .beep b.words { font: 500 17px/1.3 var(--text); letter-spacing: 0; color: var(--soft); }
+#plateNotes { white-space: pre-line; overflow-wrap: anywhere; max-height: 9em; overflow: auto; }
+:is(#cooking, #aiApps) details { border-top: 1px solid var(--line); } #cooking > .choices { margin-bottom: 20px; } :is(#cooking, #aiApps) details[open] { padding-bottom: 16px; }
+:is(#cooking, #aiApps) summary { cursor: pointer; padding: 11px 0; font-weight: 600; } :is(#cooking, #aiApps) summary + * { margin-top: 0; }
+#beforeAi details, #aiOwner { margin-top: 16px; }
+.steps { margin: 0; padding-left: 28px; } .steps li { padding-left: 6px; } .steps li + li { margin-top: 16px; } .steps li::marker { font: 400 22px var(--dial); color: var(--rim); }
+.check { display: grid; grid-template-columns: 20px 1fr; gap: 10px; align-items: center; margin-top: 14px; cursor: pointer; } .check input { width: 20px; height: 20px; margin: 0; accent-color: var(--rim); } summary + .check { margin-top: 0; } .check + p { margin: 2px 0 0 30px; font-size: 14px; }
+#aiApps > .choices { position: sticky; bottom: -20px; margin: 18px -24px -20px; padding: 12px 24px 20px; background: var(--enamel); border-top: 1px solid var(--line); }
 #comparing { width: min(760px, calc(100vw - 32px)); } #importing { width: min(620px, calc(100vw - 32px)); }
 #comparing > label { display: grid; grid-template-columns: 18px 56px minmax(0, 1fr); align-items: center; gap: 10px; margin-top: 8px; } #comparing select { min-width: 0; } #comparing .seg { margin: 12px 0 4px; }
 #versus { position: relative; min-height: 60px; touch-action: pan-y; } #versus svg { display: block; width: 100%; } #versus text { fill: var(--soft); font: 500 12.5px var(--text); }
@@ -97,7 +110,7 @@ input[type=number] { width: 76px; font: 400 21px var(--dial); padding: 3px 9px; 
 button { font: 600 15px var(--text); color: var(--on-rim); background: var(--rim); border: 0; border-radius: 9px; padding: 8px 18px; cursor: pointer; }
 button.plain { color: var(--ink); background: transparent; box-shadow: inset 0 0 0 1.5px var(--rim); }
 #banner button { background: #fff; color: #191919; }
-button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, #table:focus-visible { outline: 3px solid var(--p2); outline-offset: 2px; }
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible, #table:focus-visible { outline: 3px solid var(--p2); outline-offset: 2px; }
 :disabled { opacity: .45; cursor: default; }
 .flat { background: var(--enamel); border-radius: 12px; padding: 12px 20px; min-width: 0; }
 #chart { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
@@ -209,55 +222,75 @@ table { border-collapse: collapse; font-variant-numeric: tabular-nums; } th, td 
   <h2 id="aiTitle">Let AI apps read this thermometer</h2>
   <div id="beforeAi">
     <p id="aiWhy"></p>
-    <p>While this is on and the thermometer is connected, <span id="aiFrom">this page sends to its server</span>:</p>
-    <ul><li>Temperatures, including the last 12 hours</li><li>Alarms, units and beeper setting</li><li>The thermometer’s model and battery level</li><li>The name you give it below</li></ul>
-    <p>AI apps can read these and light up the thermometer’s screen. <span id="aiMac" hidden>They can also ask this Mac to connect to a thermometer nearby, and are told the names of those in range. </span>They can change alarms, start cooks, and read or add setups only if <span id="aiWhose">you allow it later</span>, and can’t change other settings. What an app reads goes to the company behind it.</p>
-    <p>The readings are deleted when you turn this off. If this <span id="aiThing">browser</span> goes quiet for two hours, apps can’t read them any more, and they’re deleted within about three days.</p>
+    <p id="aiShare" hidden>If someone only wants to watch the temperatures, use “Share this cook” instead. They get a link and need no app.</p>
+    <p id="aiBrief"></p>
+    <p>While it’s on, <span id="aiFrom">this page sends the readings to its server</span>. What an app reads goes to the company behind it. Turning it off deletes the readings.</p>
+    <p id="aiKeepFirst"></p>
     <p><label for="aiName">Name for this thermometer</label></p>
     <input type="text" id="aiName" maxlength="40" value="Kitchen" autocomplete="off">
+    <details><summary>Everything that’s sent, and for how long</summary>
+      <p>This is sent while the thermometer is connected:</p>
+      <ul><li>Temperatures, including the last 12 hours</li><li>Alarms, units and beeper setting</li><li>The thermometer’s model and battery level</li><li>The name you give it</li></ul>
+      <p>AI apps can read these and light up the thermometer’s screen. <span id="aiMac" hidden>They can also ask this Mac to connect to a thermometer nearby, and are told the names of those in range. </span>They can change alarms, start cooks, and read or add setups only if <span id="aiWhose">you allow it later</span>, and can’t change other settings.</p>
+      <p>If this <span id="aiThing">browser</span> goes quiet for two hours, apps can’t read the readings any more, and they’re deleted within about three days.</p>
+    </details>
   </div>
   <div id="whileAi" hidden>
     <p id="aiNow"></p>
-    <div id="aiOwner">
-      <h3>Add an AI app</h3>
-      <p class="quiet">In the app, add a custom connector with this address. When it asks for a code, get one here.</p>
-      <div class="code"><input type="text" id="aiAddress" readonly aria-label="Address for AI apps"><button type="button" class="plain" id="aiCopy">Copy address</button></div>
-      <div class="code"><b id="aiCode" hidden></b><button type="button" class="plain" id="aiNewCode">Get a code</button></div>
-      <p class="quiet" id="aiCodeSay"></p>
-    </div>
-    <h3>Apps you’ve allowed</h3>
-    <ul id="aiList"></ul>
-    <label class="check"><input type="checkbox" id="aiControl"> Let AI apps change alarms</label>
-    <p class="quiet" id="aiControlSay"></p>
-    <label class="check"><input type="checkbox" id="aiSetups"> Let AI apps read and add setups</label>
-    <p class="quiet" id="aiSetupsSay"></p>
+    <p id="aiKeep"></p>
+    <div id="aiAllowed"><h3>Apps you’ve allowed</h3><ul id="aiList"></ul></div>
     <div id="aiOthers"><h3>Others that send readings</h3><ul id="aiBrowsers"></ul></div>
-    <h3>Name for this thermometer</h3>
-    <div class="code"><input type="text" id="aiRename" maxlength="40" autocomplete="off" aria-label="Name for this thermometer"><button type="button" class="plain" id="aiSaveName">Save name</button></div>
-    <p class="quiet" id="aiKeep"></p>
+    <details id="aiOwner"><summary>Add an AI app</summary>
+      <p>Is someone else going to ask, from their own phone? Send them these steps with a code. They have 10 minutes to use it.</p>
+      <button type="button" class="plain" id="aiForOther" style="margin:10px 0">Copy steps for someone else</button>
+      <p>To add an app yourself:</p>
+      <ol class="steps">
+        <li>Copy this address.<div class="code"><input type="text" id="aiAddress" readonly aria-label="Address for AI apps"><button type="button" class="plain" id="aiCopy">Copy address</button></div></li>
+        <li>Open Claude, or another AI app, on the phone or computer you’ll ask from. In its settings, find connectors, add a custom one, and paste the address.</li>
+        <li>The app opens a page that asks for a code. Get the code here and type it there.<div class="code"><b id="aiCode" hidden></b><button type="button" class="plain" id="aiNewCode">Get a code</button></div><p class="quiet" id="aiCodeSay"></p></li>
+      </ol>
+    </details>
+    <details id="aiMay"><summary>What apps may do</summary>
+      <label class="check"><input type="checkbox" id="aiControl">Let AI apps change alarms</label>
+      <p class="quiet" id="aiControlSay"></p>
+      <label class="check"><input type="checkbox" id="aiSetups">Let AI apps read and add setups</label>
+      <p class="quiet" id="aiSetupsSay"></p>
+    </details>
+    <details><summary>Name for this thermometer</summary>
+      <div class="code"><input type="text" id="aiRename" maxlength="40" autocomplete="off" aria-label="Name for this thermometer"><button type="button" class="plain" id="aiSaveName">Save name</button></div>
+    </details>
   </div>
   <p role="status" id="aiSay"></p>
-  <div class="choices"><button type="button" id="aiOn">Turn on</button><button type="button" id="aiOff" hidden>Turn off</button><button type="button" class="plain" id="aiClose">Not now</button></div>
+  <div class="choices"><button type="button" id="aiOn">Turn on</button><button type="button" id="aiClose" class="plain">Not now</button><button type="button" class="plain" id="aiOff" hidden>Turn off</button></div>
 </dialog>
 <dialog id="cooking" aria-labelledby="cookingTitle">
-  <h2 id="cookingTitle">Setups and cooks</h2>
-  <div class="pick"><select id="setup" aria-label="Setup"></select>
-    <div class="arrows"><button type="button" class="plain" id="older" aria-label="Older version">‹</button><span id="version" role="status"></span><button type="button" class="plain" id="newer" aria-label="Newer version">›</button></div></div>
-  <form id="setupForm" novalidate>
-    <fieldset id="setupFields">
-      <div class="pair"><label>Meat<input type="text" id="meat" maxlength="60" autocomplete="off"></label><label>Cut<input type="text" id="cut" maxlength="60" autocomplete="off"></label></div>
-      <div id="setupProbes" class="pair" style="grid-template-columns:1fr"></div>
-      <label>Rest, in minutes<input type="number" id="rest" min="0" max="1440"></label>
-      <label>Notes<textarea id="notes" rows="3" maxlength="5000"></textarea></label>
-    </fieldset>
-    <p class="quiet" id="madeBy" hidden></p>
-    <p id="tooLow" class="unsafe low" style="margin:0" hidden></p>
-    <p role="status" id="setupSay" style="margin:0"></p>
-    <div class="choices" style="margin-top:0"><button type="button" id="startCook">Start cook</button><button type="button" id="finishCook" hidden>Finish cook</button><button class="plain" id="saveSetup">Save new version</button><button type="button" class="plain" id="undoSetup">Undo changes</button><button type="button" class="plain" id="closeCooking">Close</button></div>
-  </form>
-  <h3>Cooks</h3>
-  <ul id="cooks"></ul>
-  <div class="choices" id="cookTools"><button type="button" class="plain" id="compare" hidden>Compare two cooks</button><button type="button" class="plain" id="import">Import setups</button></div>
+  <h2 id="cookingTitle">What are you cooking?</h2>
+  <div class="pick" id="pick"><select id="setup" aria-labelledby="cookingTitle"></select></div>
+  <p id="madeBy" hidden></p>
+  <ul id="plate"></ul>
+  <p id="tooLow" class="unsafe low" hidden></p>
+  <p id="plateNotes"></p>
+  <p role="status" id="cookSay"></p>
+  <p role="status" id="setupSay"></p>
+  <div class="choices"><button type="button" id="connectHere" hidden>Connect thermometer</button><button type="button" id="beepOn" hidden>Turn beeper on</button><button type="button" id="startCook">Start cook</button><button type="button" id="alarmsOff" hidden>Turn off the alarms</button><button type="button" id="backToCook" hidden>Back to this cook</button><button type="button" class="plain" id="closeCooking">Close</button><button type="button" class="plain" id="finishCook" hidden>Finish cook</button><button type="button" class="plain" id="otherSetups" hidden>Look at setups</button></div>
+  <details id="changeSetup"><summary>Change or add a setup</summary>
+    <div class="arrows" id="arrows"><button type="button" class="plain" id="older" aria-label="Older version">‹</button><span id="version" role="status"></span><button type="button" class="plain" id="newer" aria-label="Newer version">›</button></div>
+    <form id="setupForm" novalidate>
+      <fieldset id="setupFields">
+        <div class="pair"><label>Meat<input type="text" id="meat" maxlength="60" autocomplete="off"></label><label>Cut<input type="text" id="cut" maxlength="60" autocomplete="off"></label></div>
+        <div id="setupProbes" class="pair" style="grid-template-columns:1fr"></div>
+        <label>Rest, in minutes<input type="number" id="rest" min="0" max="1440"></label>
+        <label>Notes<textarea id="notes" rows="3" maxlength="5000"></textarea></label>
+      </fieldset>
+      <p role="status" id="formSay" style="margin:0"></p>
+      <div class="choices" style="margin-top:0"><button class="plain" id="saveSetup">Save new version</button><button type="button" class="plain" id="undoSetup">Undo changes</button><button type="button" class="plain" id="import">Import setups</button></div>
+    </form>
+  </details>
+  <details id="pastCooks"><summary>Past cooks</summary>
+    <p role="status" id="cooksSay"></p>
+    <ul id="cooks"></ul>
+    <div class="choices" id="cookTools"><button type="button" class="plain" id="compare" hidden>Compare two cooks</button></div>
+  </details>
 </dialog>
 <dialog id="comparing" aria-labelledby="comparingTitle">
   <h2 id="comparingTitle">Compare two cooks</h2>
@@ -955,6 +988,7 @@ const BUILT_IN = [
   return {id: id(1), setup: id(0), meat, cut, roles, alarms: [0, 1].map(p => temps[p] ? {mode: 'target', high: temps[p]} : {mode: 'off'}), rest, notes};
 });
 let versions = [], shownSetup = null, shownAt = 0, edited = false, working = false, setupUnits, setupsKey, cooksFor;
+let browsing = false, finished = null;  // browsing: looking at setups while a cook is recorded; finished: the version just cooked, until the dialog is opened again
 const every = () => [...link === demo ? demo.versions : [], ...BUILT_IN, ...versions], versionsOf = setup => every().filter(v => v.setup === setup);
 // Oldest first. The version on show stays the same one, even when others arrive before it.
 function setVersions(all) {
@@ -989,8 +1023,8 @@ function drawSetups() {
   const options = [...new Set(every().map(v => v.setup))].map(id => [id, title(versionsOf(id).at(-1))]), key = JSON.stringify(options);
   if (key !== setupsKey) { setupsKey = key; $('setup').replaceChildren(...options.map(([value, textContent]) => el('option', {value, textContent})), el('option', {value: 'new', textContent: 'New setup…'})); }
   $('setup').value = fresh ? 'new' : shownSetup;
-  $('version').textContent = fresh ? 'New' : `${shownAt + 1}/${all.length}`;
-  const by = all[shownAt]?.by; $('madeBy').hidden = !by || edited; $('madeBy').textContent = by ? `Saved by ${by}, an AI app. Check it before you cook from it.` : '';
+  $('version').textContent = `Version ${shownAt + 1} of ${all.length}`; $('arrows').hidden = all.length < 2;
+  const by = all[shownAt]?.by; $('madeBy').textContent = by ? `Saved by ${by}, an AI app. Check it before you cook from it.` : '';
   $('setup').disabled = working || edited; $('older').disabled = working || edited || shownAt < 1; $('newer').disabled = working || edited || shownAt >= all.length - 1;
   if (setupUnits !== F()) { setupUnits = F(); for (const q of setupProbes) for (const i of [q.high, q.low]) i.value = i.c == null ? '' : set(i.c); }
   for (const q of setupProbes) {
@@ -998,13 +1032,51 @@ function drawSetups() {
     q.highBox.hidden = m === 'off'; q.lowBox.hidden = m !== 'range'; q.lowName.textContent = 'Below ' + unit; q.highName.textContent = (m === 'range' ? 'Above ' : 'At ') + unit;
   }
   $('setupFields').disabled = working;
-  const low = unsafe({meat: $('meat').value, cut: $('cut').value, roles: setupProbes.map(q => q.role.value), alarms: setupProbes.map(q => ({mode: q.mode.value, high: q.high.c}))}).filter(u => u.low);
+  const cooking = now && !playing, step = cooking && !browsing ? 'cooking' : finished && !cooking ? 'finished' : 'choosing', choosing = step === 'choosing';
+  const v = step === 'cooking' ? now.version : choosing ? {meat: $('meat').value, cut: $('cut').value, roles: setupProbes.map(q => q.role.value.trim()), alarms: setupProbes.map(q => ({mode: q.mode.value, high: q.high.c, low: q.low.c})), rest: +$('rest').value, notes: $('notes').value.trim()} : finished;
+  const low = choosing ? unsafe(v).filter(u => u.low) : [], ok = S.connection === 'connected', c = S.connection, silent = ok && !playing && S.beeper === false;
+  const on = (choosing ? v.alarms : S.alarms ?? []).filter(a => a.mode !== 'off'), rest = v.rest > 0 ? `Let it rest ${lasting(v.rest)}` : '';
+  const aims = on.filter(a => a.mode === 'target');  // a range is for the smoker or grill, so only targets say when the food is done
+  const there = step === 'cooking' && ok && age() <= OLD && aims.length > 0 && aims.every(a => S.reading.probes[a.probe - 1] >= a.high);
+  const part = i => `Probe ${i + 1}${v.roles?.[i] ? ` (${v.roles[i].toLowerCase()})` : ''}`, hot = step === 'cooking' && ok && age() <= OLD ? aims.filter(a => S.reading.probes[a.probe - 1] >= a.high).map(a => part(a.probe - 1)) : [];
+  const unset = there ? [0, 1].filter(i => v.roles?.[i] && !on.some(a => a.probe === i + 1)).map(part) : [];  // in the food, but nothing says when it's done
+  $('cookingTitle').textContent = choosing ? 'What are you cooking?' : step === 'cooking' ? `Cooking: ${title(v)}` : 'Cook finished';
+  $('pick').hidden = $('changeSetup').hidden = !choosing; $('madeBy').hidden = !choosing || !by || edited; $('plate').hidden = step === 'finished' || (fresh && !edited);
   $('tooLow').hidden = !low.length; $('tooLow').textContent = low.map(u => u.text).join(' ');
-  $('startCook').textContent = playing ? 'Play this cook' : 'Start cook';
-  $('startCook').hidden = playing ? !all[shownAt]?.demo : !!now; $('finishCook').hidden = !now || playing; $('startCook').disabled = working || edited || fresh || S.connection !== 'connected'; $('finishCook').disabled = working;
-  $('startCook').title = edited || fresh ? 'Save it first' : S.connection !== 'connected' ? 'Connect the thermometer first' : '';
+  $('plateNotes').hidden = !choosing || !(rest || v.notes); $('plateNotes').textContent = [rest && `When it’s done, ${rest.toLowerCase()}.`, v.notes].filter(Boolean).join('\n');
+  drawPlate(v, step === 'cooking');
+  $('cookSay').textContent = step === 'finished' ? `${rest ? rest + '. ' : ''}The cook is saved.${on.length ? ' The thermometer’s alarms are still on.' : ''}`
+    : step === 'cooking' ? !ok ? 'No contact with the thermometer. Check that it’s on and nearby.' : there ? `${hot.join(' and ')} ${hot.length > 1 ? 'have' : 'has'} reached the target. ${unset.length ? `${unset[0]} has no alarm, so check its temperature first. ` : ''}Take the food off the heat${rest ? `, ${rest.toLowerCase()}` : ''}, then finish the cook.`
+      : (hot.length ? `${hot[0]} has reached the target, but the other probe hasn’t. Keep cooking. ` : '') + (silent && on.length ? 'The thermometer’s beeper is off, so you won’t hear the alarm.' : hot.length ? '' : on.length ? 'All set. The thermometer itself will beep, so you can close this box.' : 'No alarm is set, so the thermometer won’t beep.') + (link === direct ? ' This page records the cook, so keep it open and nearby until you finish.' : '')
+    : playing ? all[shownAt]?.demo ? '' : 'The demo plays only its own cooks. Pick one that starts with “Demo”.'
+    : fresh && !edited ? 'Fill in the new setup below.'
+    : cooking ? `You’re still cooking: ${title(now.version)}. Finish that cook before you start another.`
+    : c === 'connecting' || c === 'lost' ? 'Connecting. Check that the thermometer is on and nearby.' : !ok ? S.problem ? S.problem.replace(/\.?$/, '.') : 'Turn the thermometer on and connect it. Then you can start.'
+    : !on.length ? 'This setup has no alarm, so the thermometer won’t beep.' : silent ? 'The thermometer’s beeper is off, so you wouldn’t hear the alarm.' : `${edited ? `Starting saves ${fresh ? 'this setup' : 'your changes as a new version'}. ` : ''}Put the ${v.alarms.filter((a, i) => a.mode !== 'off' || v.roles[i]).length > 1 ? 'probes' : 'probe'} in, then start. The thermometer will beep when it’s time.`;
+  $('startCook').textContent = playing ? 'Play this cook' : edited ? 'Save and start cook' : 'Start cook';
+  $('connectHere').hidden = !choosing || playing || cooking || ok || $('connect').hidden;
+  $('startCook').hidden = !choosing || cooking || (playing ? !all[shownAt]?.demo : !$('connectHere').hidden); $('startCook').disabled = working || !ok || (playing ? edited : fresh && !edited);
+  $('alarmsOff').hidden = step !== 'finished' || !ok || !on.length; $('beepOn').hidden = !silent || !on.length || step === 'finished'; $('alarmsOff').disabled = $('beepOn').disabled = working;
+  $('finishCook').hidden = step !== 'cooking'; $('finishCook').disabled = working; $('finishCook').className = there ? '' : 'plain'; $('closeCooking').className = $('beepOn').hidden && (step === 'cooking' ? !there : step === 'finished' && $('alarmsOff').hidden) ? '' : 'plain'; $('startCook').className = $('beepOn').hidden ? '' : 'plain';
+  $('otherSetups').hidden = choosing; $('otherSetups').textContent = cooking ? 'Look at setups' : 'Cook something else'; $('backToCook').hidden = !choosing || !cooking;
   $('saveSetup').disabled = working || !edited; $('undoSetup').hidden = !edited;
   if (cooksFor !== (now?.id ?? '')) { cooksFor = now?.id ?? ''; listCooks(); }
+}
+const lasting = m => { const h = Math.floor(m / 60), rest = m % 60; return [h && `${h} hour${h > 1 ? 's' : ''}`, rest && `${rest} minute${rest > 1 ? 's' : ''}`].filter(Boolean).join(' '); };
+// Where each probe goes and when it beeps or, during a cook, how hot it is and how far it has to go.
+function drawPlate(v, live) {
+  const unit = F() ? 'F' : 'C';
+  const rows = [0, 1].map(i => {
+    const a = v.alarms?.[i] ?? {mode: 'off'}, role = v.roles?.[i], n = i + 1;
+    if (a.mode === 'off' && !role) return [n, `Probe ${n}`, 'Not needed'];
+    if (live) return [n, `Probe ${n} is in`, role || 'The meat', probes[i].toGo.textContent, probes[i].temp.textContent, probes[i].temp.className.includes('none')];
+    const at = a.mode === 'off' || a.high == null ? null : a.mode === 'range' ? `${a.low == null ? '' : set(a.low)}–${set(a.high)}°${unit}` : `${set(a.high)}°${unit}`;
+    return [n, `Put probe ${n} in`, role || 'The meat', at ? a.mode === 'range' ? 'Beeps outside' : 'Beeps at' : '', at ?? 'No alarm', !at];
+  }), key = JSON.stringify(rows);
+  if (key === $('plate').shown) return;
+  $('plate').shown = key;
+  $('plate').replaceChildren(...rows.map(([n, where, role, small, big, words]) => el('li', {style: `--c:var(${big ? '--p' + n : '--line'})`}, el('div', {}, el('small', {textContent: where}), el('b', {textContent: role})),
+    ...big ? [el('div', {className: 'beep'}, el('small', {textContent: small}), el('b', {className: words ? 'words' : '', textContent: big}))] : [])));
 }
 async function listCooks() {
   let list;
@@ -1013,14 +1085,15 @@ async function listCooks() {
   $('cooks').replaceChildren(...list.length ? list.map(c => {
     const mins = Math.round((c.last - c.start) / 60), long = mins < 60 ? `${mins} min` : `${Math.floor(mins / 60)} h ${mins % 60} min`;
     const save = el('button', {type: 'button', className: 'plain', textContent: 'Export CSV', onclick: async () => {
-      save.disabled = true;
-      try { download(await kept('cook?id=' + c.id), c.start, c.version.demo ? 'demo cook' : 'cook'); } catch (e) { $('setupSay').textContent = e.message + '.'; } finally { save.disabled = false; }
+      save.disabled = true; $('cooksSay').textContent = '';
+      try { download(await kept('cook?id=' + c.id), c.start, c.version.demo ? 'demo cook' : 'cook'); } catch (e) { $('cooksSay').textContent = e.message + '.'; } finally { save.disabled = false; }
     }});
     return el('li', {}, el('span', {}, numbered(c.version), el('br'), el('span', {className: 'quiet', textContent: new Date(c.start * 1000).toLocaleString([], {dateStyle: 'medium', timeStyle: 'short'}) + (c.ended ? `, ${long}` : ', recording now')})), save);
   }) : [el('li', {className: 'quiet', textContent: 'None yet. Start cook records one here.'})]);
 }
+const hush = () => { $('setupSay').textContent = $('formSay').textContent = ''; };
 $('setups').onclick = () => {
-  $('setupSay').textContent = ''; cooksFor = null; $('cooking').showModal();
+  hush(); $('cooksSay').textContent = ''; cooksFor = null; finished = null; browsing = edited; $('changeSetup').open = edited; $('cooking').showModal();
   if (link !== local) shelf.kept('setups').then(setVersions, e => { $('setupSay').textContent = e.message + '.'; });  // another tab may have saved some
   sendHome(0);  // an AI app may have added some
   if (edited) return drawSetups();
@@ -1028,17 +1101,26 @@ $('setups').onclick = () => {
   if (shownSetup && !recording()) showSetup(shownSetup, shownAt); else showSetup(now.setup, at < 0 ? undefined : at);
 };
 $('closeCooking').onclick = () => $('cooking').close();
-$('setup').onchange = () => {
-  $('setupSay').textContent = '';
-  if ($('setup').value === 'new') { showSetup(crypto.randomUUID()); $('meat').focus(); } else showSetup($('setup').value);
+$('connectHere').onclick = () => $('connect').onclick();
+$('otherSetups').onclick = () => { hush(); browsing = true; finished = null; drawSetups(); };
+$('backToCook').onclick = () => { hush(); browsing = false; drawSetups(); };
+$('beepOn').onclick = () => send('beeper', {on: true}, $('setupSay'), 'Beeper on.');
+$('alarmsOff').onclick = async () => {
+  working = true;
+  for (const p of probes) { if (!await send('alarm', {probe: p.n, mode: 'off'}, $('setupSay'), 'Alarms turned off.')) break; p.dirty = false; p.result.textContent = ''; }
+  working = false; draw();
 };
-$('older').onclick = () => { $('setupSay').textContent = ''; showSetup(shownSetup, shownAt - 1); };
-$('newer').onclick = () => { $('setupSay').textContent = ''; showSetup(shownSetup, shownAt + 1); };
-$('undoSetup').onclick = () => { $('setupSay').textContent = ''; showSetup(shownSetup, shownAt); };
-$('setupForm').oninput = () => { edited = true; $('setupSay').textContent = ''; drawSetups(); };
-$('setupForm').onsubmit = async e => {
-  e.preventDefault();
-  const say = $('setupSay'), rest = +$('rest').value;
+$('setup').onchange = () => {
+  hush();
+  if ($('setup').value === 'new') { showSetup(crypto.randomUUID()); $('changeSetup').open = true; $('meat').focus(); } else showSetup($('setup').value);
+};
+$('older').onclick = () => { hush(); showSetup(shownSetup, shownAt - 1); };
+$('newer').onclick = () => { hush(); showSetup(shownSetup, shownAt + 1); };
+$('undoSetup').onclick = () => { hush(); showSetup(shownSetup, shownAt); };
+$('setupForm').oninput = () => { edited = true; hush(); drawSetups(); };
+$('setupForm').onsubmit = e => { e.preventDefault(); return saveSetup(); };
+async function saveSetup() {
+  const say = $('formSay'), rest = +$('rest').value;
   if (working || !edited) return;
   if (!$('meat').value.trim()) { say.textContent = 'Enter the meat first.'; return; }
   if (!(rest >= 0 && rest <= 1440)) { say.textContent = 'Rest must be between 0 and 1440 minutes.'; return; }
@@ -1053,10 +1135,14 @@ $('setupForm').onsubmit = async e => {
   const saved = await send('setups', v, say, 'Saved.', keeper());
   working = false;
   if (saved) { if (!versions.some(x => x.id === v.id)) versions.push(v); showSetup(v.setup); say.textContent = `Saved as version ${shownAt + 1}.`; } else drawSetups();
-};
+  return saved;
+}
 $('startCook').onclick = async () => {
-  const v = versionsOf(shownSetup)[shownAt], say = $('setupSay');
-  if (!v || edited || working) return;
+  const say = $('setupSay');
+  if (working) return;
+  if (edited && !await saveSetup()) { say.textContent = `The cook hasn’t started. ${$('formSay').textContent}`; $('changeSetup').open = true; return; }
+  const v = versionsOf(shownSetup)[shownAt];
+  if (!v) return;
   if (link === demo) { $('cooking').close(); return playDemo(v); }
   working = true;
   try {
@@ -1064,10 +1150,10 @@ $('startCook').onclick = async () => {
       if (!await send('alarm', {probe: i + 1, ...a}, say, 'Sending…')) { say.textContent = `Probe ${i + 1}’s alarm isn’t set, and the cook hasn’t started. ${say.textContent}`; return; }
       probes[i].dirty = false; probes[i].result.textContent = '';
     }
-    if (!await send('cook/start', {version: v}, say, 'Set. Recording this cook.', keeper())) say.textContent = `The alarms are set, but the cook isn’t being recorded. ${say.textContent}`;
+    if (await send('cook/start', {version: v}, say, '', keeper())) browsing = false; else say.textContent = `The alarms are set, but the cook isn’t being recorded. ${say.textContent}`;
   } finally { working = false; draw(); }
 };
-$('finishCook').onclick = async () => { working = true; await send('cook/stop', {}, $('setupSay'), 'Cook finished and saved. The thermometer’s alarms stay as they are.', keeper()); working = false; draw(); };
+$('finishCook').onclick = async () => { const v = recording()?.version; working = true; if (await send('cook/stop', {}, $('setupSay'), '', keeper())) finished = v; working = false; draw(); };
 $('export').onclick = () => { const lines = direct.lines(); download(lines, lines.find(Array.isArray)?.[0] ?? Date.now() / 1000); };
 
 // The US safe minimum for a meat in °C (foodsafety.gov), going by the words in its name. Null when it has none we know of.
@@ -1300,6 +1386,14 @@ $('aiSetups').onchange = aiStep('aiSetups', async () => {
   sendHome(0);
 });
 $('aiSaveName').onclick = aiStep('aiSaveName', async () => { keepHome(await askHome('rename', {name: $('aiRename').value})); $('aiRename').value = home.name; $('aiSay').textContent = 'Name saved.'; });
+$('aiForOther').onclick = async () => {
+  const old = aiCode;
+  await $('aiNewCode').onclick();  // a fresh one, so they get the full 10 minutes
+  if (aiCode === old) return;  // the reason is already shown
+  const code = $('aiCode').textContent, steps = `To check the thermometer from Claude or another AI app:\n1. In the app’s settings, find connectors, add a custom one, and paste this address: ${$('aiAddress').value}\n2. The app opens a page at ${homeSite.split('//')[1]} that asks for a code. Type ${code}. It works once, until ${clock(aiCode.until / 1000)}.\n3. Ask the app how the cook is going.`;
+  try { await navigator.clipboard.writeText(steps); $('aiSay').textContent = 'Steps copied. Paste them into a message, and send it only to someone you want to read this thermometer.'; }
+  catch { $('aiSay').textContent = `The steps couldn’t be copied. Send the address and the code ${code} instead.`; }
+};
 $('aiCopy').onclick = async () => {
   try { await navigator.clipboard.writeText($('aiAddress').value); $('aiSay').textContent = 'Address copied.'; }
   catch { $('aiAddress').select(); $('aiSay').textContent = 'Press Command-C or Ctrl-C to copy the address.'; }
@@ -1312,20 +1406,25 @@ function drawAi() {
   if (!$('aiApps').open) return;
   $('aiTitle').textContent = on ? 'AI apps' : aiLink ? `Let ${aiLink.by} read this thermometer?` : 'Let AI apps read this thermometer';
   $('aiWhy').textContent = aiLink ? `You opened a link from ${aiLink.by}. Allow this only if you asked it for one.` : 'Ask an AI app such as Claude or Muse how your cook is going, from anywhere.';
-  $('aiMac').hidden = !mac; $('aiFrom').textContent = mac ? `this Mac sends to ${host}` : 'this page sends to its server'; $('aiThing').textContent = mac ? 'Mac' : 'browser';
-  $('aiKeep').textContent = mac ? 'Keep the Mac awake and near the thermometer, with ThermoScan running. This page can be closed.' : 'Keep this device awake and near the thermometer, with this page open.';
+  $('aiShare').hidden = !!aiLink || $('share').hidden; $('aiMac').hidden = !mac; $('aiFrom').textContent = mac ? `this Mac sends the readings to ${host}` : 'this page sends the readings to its server'; $('aiThing').textContent = mac ? 'Mac' : 'browser';
+  $('aiBrief').textContent = `Apps can read the temperatures. They can’t change an alarm unless ${aiLink ? 'whoever turned on AI apps for this app allows it' : 'you allow it later'}.`;
+  $('aiKeep').textContent = $('aiKeepFirst').textContent = mac ? 'Keep the Mac awake and near the thermometer, with ThermoScan running. This page can be closed.' : 'Keep this device awake and near the thermometer, with this page open.';
   $('aiWhose').textContent = aiLink ? 'whoever turned on AI apps for this app allows it' : 'you allow it later';
   $('beforeAi').hidden = $('aiOn').hidden = on; $('whileAi').hidden = $('aiOff').hidden = !on;
-  $('aiOn').textContent = aiLink ? 'Allow' : 'Turn on'; $('aiOff').textContent = owner ? 'Turn off' : 'Stop sending'; $('aiClose').textContent = on ? 'Close' : 'Not now';
+  $('aiOn').textContent = aiLink ? 'Allow' : 'Turn on'; $('aiOff').textContent = owner ? 'Turn off' : 'Stop sending'; $('aiClose').textContent = on ? 'Close' : 'Not now'; $('aiClose').className = on && !(owner && !apps.length) ? '' : 'plain';
   if (!on) return;
   const code = aiCode?.until > Date.now() && apps.length <= aiCode.apps ? aiCode : null;  // a new app means that it was used
-  $('aiNow').textContent = homeProblem ? homeProblem + '. Trying again.' : `${home.name ?? 'This thermometer'}: ${homeTold === 'connected' ? 'readings are being sent.' : 'no readings are being sent. Connect the thermometer to start.'}`;
+  const named = home.name ?? 'this thermometer';
+  $('aiNow').textContent = homeProblem ? homeProblem + '. Trying again.' : (homeTold === 'connected' ? '' : `No readings are being sent from ${named}. Connect the thermometer to start. `)
+    + (owner && !apps.length ? 'AI apps are on, but no app can read the thermometer yet. Add yours with these three steps. You only do this once.' : homeTold === 'connected' ? `AI apps can read ${named} now.` : '');
   $('aiControl').checked = !!home.control; $('aiControl').disabled = !owner;
   $('aiControlSay').textContent = owner ? 'They can set, turn off and snooze alarms, and start a cook from a setup. The probe shows which app set its alarm.' : 'Only the browser that turned on AI apps can change this.';
   $('aiSetups').checked = !!home.setups; $('aiSetups').disabled = !owner;
   $('aiSetupsSay').textContent = !owner ? 'Only the browser that turned on AI apps can change this.' : home.setups && setupsProblem ? `Your setups aren’t up to date there. ${setupsProblem}. Trying again.`
     : `Copies your setups, with their notes, to ${host}. What an app reads goes to the company behind it. Apps can add versions, marked with their name, but can’t change or delete any. Turning this off deletes the copy there.`;
-  $('aiOwner').hidden = !owner; $('aiOthers').hidden = !others.length;
+  $('aiCopy').className = apps.length ? 'plain' : ''; $('aiOwner').hidden = !owner; $('aiAllowed').hidden = !apps.length;
+  if ($('aiOwner').shown !== !apps.length) $('aiOwner').open = $('aiOwner').shown = !apps.length;  // open until there is an app, then as the user leaves it
+  $('aiOthers').hidden = !others.length;
   $('aiAddress').value = homeSite + '/api/mcp';
   $('aiCode').hidden = !code; if (code) $('aiCode').textContent = code.code.slice(0, 4) + '-' + code.code.slice(4);
   $('aiNewCode').textContent = code ? 'New code' : 'Get a code';
@@ -1425,7 +1524,7 @@ function ready([soon, late]) {  // rounded outwards, and more coarsely further a
   return `Ready ${clock(Math.floor((now + soon) / step) * step)} to ${clock(Math.ceil((now + late) / step) * step)}`;
 }
 function draw() {
-  drawBluetooth(); drawSharing(); drawAi(); drawSetups();
+  drawBluetooth(); drawSharing(); drawAi();
   const c = S.connection, ok = c === 'connected', r = S.reading, old = age() > OLD, ringing = ok && r && !old && r.ringing.length > 0;
   const last = r && c !== 'off' && c !== 'choosing';  // out of contact, the last reading stays, with its age
   const now = recording(), playing = link === demo;
@@ -1471,7 +1570,7 @@ function draw() {
     p.button.textContent = p.mode === 'off' ? 'Turn off alarm' : 'Set alarm';
     p.button.hidden = p.mode === 'off' && !!a && a.mode === 'off';
   }
-  drawnOld = old; drawAge();
+  drawnOld = old; drawAge(); drawSetups();
 }
 let drawnOld;
 // Every second, and when a phone comes back to the page, so that an old number never looks current.
