@@ -25,10 +25,10 @@ An AI app such as Muse can read the thermometer from anywhere, as long as it can
 3. Ask "How hot is probe 1?" or "How has it changed in the last hour?"
 4. If you allow it, ask "Make the pork shoulder 2° higher and note why", "Look up lamb neck and save a setup for it" or "Start the pork shoulder."
 
-You can also start on the page: click **AI apps**, name the thermometer and turn it on. To add an app that signs in from another browser or device, click **Get a code** there and type the code on the sign-in page.
+You can also start on the page: click **AI apps**, name the thermometer and turn it on. To add an app that signs in from another browser or device, open **Add an AI app** there, click **Get a code** and type the code on the sign-in page. If someone else will be asking, **Copy steps for someone else** gives you a message to send them, with the address and a code that lasts 10 minutes.
 
-- AI apps can read temperatures, up to 12 hours of history, alarms, battery level, and the thermometer's name and model. They can also light up its screen, which takes up to about 15 seconds. They can't change anything else unless you turn on one of the two switches below. Every answer says how old the reading is.
-- **Let AI apps change alarms**, under **AI apps**, lets them set, turn off and snooze alarms, and start a cook from a setup. You finish the cook yourself.
+- AI apps can read temperatures, up to 12 hours of history, alarms, battery level, and the thermometer's name and model. They can also light up its screen, which takes up to about 15 seconds. They can't change anything else unless you turn on one of the two switches below, which are in **AI apps** under **What apps may do**. Every answer says how old the reading is.
+- **Let AI apps change alarms** lets them set, turn off and snooze alarms, and start a cook from a setup. You finish the cook yourself.
 - **Let AI apps read and add setups** copies your [setups](#setups-and-cooks), with their notes, to this site's server. An app can add a version, marked with its name, but can't change or delete one. The app is told when a target is below the US safe minimum. Check what it saved before you cook from it. Turning the switch off deletes the server's copy and keeps the versions you have. Recorded cooks are never copied.
 - It's off until you turn it on. While it's on and the thermometer is connected, that browser sends readings to this site's server. What an app reads goes to the company behind it.
 - The computer must stay awake, near the thermometer, with the page open. With the [Mac app](#on-a-mac-without-chrome), no page has to be open.
@@ -74,11 +74,11 @@ The thermometer accepts one connection at a time, so close the phone app and any
 
 ### Setups and cooks
 
-Click **Setups and cooks** to keep what you cook and how: the meat, the cut, where each probe goes, the alarms, the rest and your notes. The built-in setups use US safe minimum temperatures.
+Click **Setups and cooks** to keep what you cook and how: the meat, the cut, where each probe goes, the alarms, the rest and your notes. The built-in setups use US safe minimum temperatures. Pick one, and it says where to put each probe and when the thermometer will beep.
 
-- **Save new version** never changes an old one. The arrows, such as ‹ 3/4 ›, move between versions without touching the thermometer.
-- **Start cook** sends the version's alarms, reads them back, and records every reading until you click **Finish cook**. A cook survives quitting the app, and ends by itself after four hours without a probe plugged in.
-- **Export CSV** makes a spreadsheet of any cook, with temperatures and targets in °C.
+- **Change or add a setup** opens the details. **Save new version** never changes an old one. The arrows beside "Version 3 of 4" move between versions without touching the thermometer.
+- **Start cook** sends the version's alarms, reads them back, and records every reading until you click **Finish cook**. A cook survives quitting the app, and ends by itself after four hours without a probe plugged in. Finishing leaves the alarms on, and offers to turn them off. If you've changed the setup, the button is **Save and start cook**, and it saves a new version first.
+- **Past cooks** lists what you recorded. **Export CSV** makes a spreadsheet of any cook, with temperatures and targets in °C.
 
 - **Compare two cooks** draws one probe from each on one chart, from when each cook started.
 - **Import setups** reads a CSV with one setup in each row, and shows what it holds before saving anything. An import only adds: a setup you already have by that name gets a new version. Targets below the US safe minimum are marked.

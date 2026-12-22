@@ -196,7 +196,7 @@ export function makeMcp({secret, homes, now = () => Date.now() / 1000, fetch = g
       const all = of(v.setup, [...BUILT_IN, ...await homes.saveSetup(id, all => ({...v, made: Math.max(now(), ...of(v.setup, all).map(x => x.made + .001))}))]);
       return {setup_id: v.setup, name: called(v), ...told(all.find(x => x.id === v.id), all), result: 'Saved. The user will see it under “Setups and cooks” when their page or Mac is next online'};
     }
-    const more = !own && {note: 'These are only the built-in setups. The user hasn’t shared their own, so you can’t read them or save new ones. They can turn that on where they turned on AI apps: click AI apps, then “Let AI apps read and add setups”'};
+    const more = !own && {note: 'These are only the built-in setups. The user hasn’t shared their own, so you can’t read them or save new ones. They can turn that on where they turned on AI apps: click AI apps, then “What apps may do”, then “Let AI apps read and add setups”'};
     const about = (setup, all) => ({setup_id: setup, name: called(all.at(-1)), built_in: BUILT_IN.some(v => v.setup === setup)});
     if (args.setup_id) {
       const all = of(args.setup_id);
@@ -347,7 +347,7 @@ const page = (name, back) => shell(`<h1>Let “${escape(name)}” read your ther
 <div id="known" hidden><button class="main" id="allow">Allow</button></div>
 <div id="stranger" hidden>
 <h2>Already use AI apps with your thermometer?</h2>
-<p>On the browser where you turned them on, open <b>AI apps</b> and click <b>Get a code</b>.</p>
+<p>On the browser where you turned them on, open <b>AI apps</b>, then <b>Add an AI app</b>, and click <b>Get a code</b>.</p>
 <input id="code" aria-label="Code" placeholder="ABCD-EFGH" autocomplete="off" autocapitalize="characters" spellcheck="false">
 <button class="main" id="withCode">Allow with this code</button>
 <h2>First time?</h2>
