@@ -27,7 +27,7 @@ h1 { font-size: 22px; font-weight: 600; margin: 0; }
 header > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 20px; }
 #radio::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 7px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--soft); }
 #radio.on::before { background: var(--rim); box-shadow: none; }
-#disconnect, #alerts, #share { padding: 3px 12px; font-size: 14px; }
+#disconnect, #alerts, #share, #setups { padding: 3px 12px; font-size: 14px; }
 h2 { font-size: 17px; font-weight: 600; margin: 0; }
 .quiet { color: var(--soft); }
 #banner { background: var(--rim); color: var(--on-rim); padding: 9px 18px; border-radius: 8px; display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 54px; }
@@ -46,6 +46,13 @@ input[type=text] { width: 100%; font: 400 19px var(--dial); padding: 7px 10px; c
 #viewLink { font-size: 15px; font-family: var(--text); flex: 1 1 200px; width: auto; min-width: 0; }
 #devices { list-style: none; padding: 0; } #devices li { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; }
 #devices button { padding: 4px 12px; font-size: 14px; }
+select, textarea { width: 100%; font: 500 16px/1.4 var(--text); padding: 7px 10px; color: var(--ink); background: var(--enamel); border: 1.5px solid var(--soft); border-radius: 9px; } textarea { resize: vertical; }
+#cooking { width: min(620px, calc(100vw - 32px)); } #cooking h3 { font-size: 16px; font-weight: 600; margin: 22px 0 0; } #cooking input[type=text] { font: 500 16px/1.4 var(--text); }
+.pick { display: flex; gap: 12px; align-items: center; margin-top: 12px; } .pick select { flex: 1; min-width: 0; }
+.arrows { display: flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; } .arrows button { padding: 5px 14px; font-size: 20px; line-height: 1.2; }
+#setupForm { gap: 12px; margin-top: 14px; } #setupForm fieldset { display: grid; gap: 12px; } #setupForm label { display: grid; gap: 3px; font-size: 14px; color: var(--soft); }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .probeSet { display: grid; grid-template-columns: minmax(0, 1fr) 118px 172px; gap: 10px; align-items: end; } .probeSet input, .probeSet select { box-sizing: border-box; height: 46px; } .temps { display: flex; gap: 10px; }
+#cooks { list-style: none; padding: 0; } #cooks li { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; } #cooks button, #export { padding: 4px 12px; font-size: 14px; white-space: nowrap; }
 [hidden] { display: none !important; }
 .probes { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .tin { background: var(--enamel); border: 5px solid var(--rim); border-radius: 22px; padding: 12px 20px 10px; min-width: 0; }
@@ -56,10 +63,10 @@ input[type=text] { width: 100%; font: 400 19px var(--dial); padding: 7px 10px; c
 .tin { --size: clamp(50px, min(12vh, 5.2vw), 112px); }
 .temp { font: 400 var(--size)/1.05 var(--dial); letter-spacing: -.02em; margin: 0; }
 .temp.old { color: var(--soft); } .old ~ .rail .fill { background: var(--soft); }
-.age { margin-left: auto; font-size: 14px; font-weight: 500; color: var(--soft); }
+.age { margin-left: auto; white-space: nowrap; font-size: 14px; font-weight: 500; color: var(--soft); }
 .edit { display: none; }
 .temp.none { font: 500 22px/1.3 var(--text); letter-spacing: 0; color: var(--soft); height: calc(var(--size) * 1.05); display: flex; align-items: center; }
-.say { min-height: 1.45em; margin: 0 0 4px; color: var(--soft); }
+.say { min-height: 1.45em; margin: 0 0 4px; color: var(--soft); } .say span { display: block; min-height: 1.45em; }
 .rail { position: relative; height: 44px; margin: 0 6px; }
 .rail .track { position: absolute; inset: 14px 0 auto; height: 10px; border-radius: 5px; background: var(--line); overflow: hidden; }
 .rail .fill { height: 100%; background: var(--c); width: 0; transition: width .6s; }
@@ -82,7 +89,7 @@ input[type=number] { width: 76px; font: 400 21px var(--dial); padding: 3px 9px; 
 button { font: 600 15px var(--text); color: var(--on-rim); background: var(--rim); border: 0; border-radius: 9px; padding: 8px 18px; cursor: pointer; }
 button.plain { color: var(--ink); background: transparent; box-shadow: inset 0 0 0 1.5px var(--rim); }
 #banner button { background: #fff; color: #191919; }
-button:focus-visible, input:focus-visible, #table:focus-visible { outline: 3px solid var(--p2); outline-offset: 2px; }
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, #table:focus-visible { outline: 3px solid var(--p2); outline-offset: 2px; }
 :disabled { opacity: .45; cursor: default; }
 .flat { background: var(--enamel); border-radius: 12px; padding: 12px 20px; min-width: 0; }
 #chart { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
@@ -109,6 +116,7 @@ table { border-collapse: collapse; font-variant-numeric: tabular-nums; } th, td 
   .edit { display: block; width: 100%; margin: 4px 0; padding: 10px; } .tin form { display: none; margin: 8px 0 4px; } .tin.editing form { display: grid; }
   .tin form .seg label span { padding: 9px 15px; } .tin form .row button { padding: 11px 14px; } .tin form input[type=number] { padding: 6px 9px; }
   #chart .head { gap: 6px 10px; justify-content: space-between; } .head h2 { font-size: 15px; } .legend { gap: 10px; font-size: 13px; }
+  .probeSet { grid-template-columns: 1fr 1fr; } .probeSet label:first-child { grid-column: 1 / -1; }
   #deviceSay.tip { display: none; } .rail { margin-bottom: 5px; }
   .flat { padding: 10px 14px; }
   #banner { flex-wrap: wrap; gap: 8px 10px; padding: 9px 14px; justify-content: flex-start; } #banner span { flex: 1 1 170px; } #banner:has(#connect:not([hidden])):has(#different:not([hidden]), #join:not([hidden])) span { flex-basis: 100%; } #banner button { padding: 8px 12px; }
@@ -127,12 +135,13 @@ table { border-collapse: collapse; font-variant-numeric: tabular-nums; } th, td 
 </head>
 <body>
 <main>
-  <header><h1 id="name">Thermometer</h1><div><span class="quiet" id="info"></span><span class="quiet" id="radio">Bluetooth: off</span><button type="button" class="plain" id="alerts" hidden>Get alerts here</button><button type="button" class="plain" id="share" hidden>Share this cook</button><button type="button" class="plain" id="disconnect" hidden>Disconnect</button></div></header>
+  <header><h1 id="name">Thermometer</h1><div><span class="quiet" id="info"></span><span class="quiet" id="radio">Bluetooth: off</span><button type="button" class="plain" id="setups" hidden>Setups and cooks</button><button type="button" class="plain" id="alerts" hidden>Get alerts here</button><button type="button" class="plain" id="share" hidden>Share this cook</button><button type="button" class="plain" id="disconnect" hidden>Disconnect</button></div></header>
   <div id="banner" role="status" hidden><span></span><button type="button" id="bannerSnooze">Snooze alarm</button><button type="button" id="connect" hidden>Connect thermometer</button><button type="button" id="different" hidden>Use a different one</button><button type="button" id="join" hidden>Join a shared cook</button></div>
   <section class="probes" id="probes"></section>
   <section class="flat" id="chart">
     <div class="head"><h2>Temperature history</h2>
       <div class="legend"><span><i class="key" style="--c:var(--p1)"></i>Probe 1</span><span><i class="key" style="--c:var(--p2)"></i>Probe 2</span></div>
+      <button type="button" class="plain" id="export" hidden>Export CSV</button>
       <fieldset class="seg" id="span" aria-label="Time shown"></fieldset>
       <fieldset class="seg" id="view" aria-label="Show as"></fieldset>
     </div>
@@ -186,6 +195,23 @@ table { border-collapse: collapse; font-variant-numeric: tabular-nums; } th, td 
   </div>
   <p role="status" id="sharingSay"></p>
   <div class="choices"><button type="button" id="startSharing">Start sharing</button><button type="button" id="stopSharing" hidden>Stop sharing</button><button type="button" class="plain" id="closeSharing">Not now</button></div>
+</dialog>
+<dialog id="cooking" aria-labelledby="cookingTitle">
+  <h2 id="cookingTitle">Setups and cooks</h2>
+  <div class="pick"><select id="setup" aria-label="Setup"></select>
+    <div class="arrows"><button type="button" class="plain" id="older" aria-label="Older version">‹</button><span id="version" role="status"></span><button type="button" class="plain" id="newer" aria-label="Newer version">›</button></div></div>
+  <form id="setupForm" novalidate>
+    <fieldset id="setupFields">
+      <div class="pair"><label>Meat<input type="text" id="meat" maxlength="60" autocomplete="off"></label><label>Cut<input type="text" id="cut" maxlength="60" autocomplete="off"></label></div>
+      <div id="setupProbes" class="pair" style="grid-template-columns:1fr"></div>
+      <label>Rest, in minutes<input type="number" id="rest" min="0" max="1440"></label>
+      <label>Notes<textarea id="notes" rows="3" maxlength="5000"></textarea></label>
+    </fieldset>
+    <p role="status" id="setupSay" style="margin:0"></p>
+    <div class="choices" style="margin-top:0"><button type="button" id="startCook">Start cook</button><button type="button" id="finishCook" hidden>Finish cook</button><button class="plain" id="saveSetup">Save new version</button><button type="button" class="plain" id="undoSetup">Undo changes</button><button type="button" class="plain" id="closeCooking">Close</button></div>
+  </form>
+  <h3>Cooks</h3>
+  <ul id="cooks"></ul>
 </dialog>
 <dialog id="joining" aria-labelledby="joiningTitle">
   <h2 id="joiningTitle">Join a shared cook</h2>
@@ -243,6 +269,11 @@ const local = {
     return dated(o, asked);
   },
   alertKey: () => fetch('/api/alerts/key').then(r => r.json()).then(o => o.key),
+  async kept(what) {  // 'setups', 'cooks' or 'cook?id=…'
+    const r = await fetch('/api/' + what).catch(() => { throw Error(unreachable()); }), o = await r.json();
+    if (!r.ok) throw Error(o.error);
+    return o;
+  },
 };
 
 const direct = (() => {  // keep in step with thermo.swift, which documents the protocol
@@ -253,7 +284,7 @@ const direct = (() => {  // keep in step with thermo.swift, which documents the 
   const GONE = "The thermometer isn't connected", RELEASED = 'Disconnected. The TempPro app can use the thermometer now';
   let device, writer, ready = false, choosing = false, hadContact = false, blocked = !navigator.bluetooth, attempt = 0,
     problem = blocked ? 'This browser can’t use Bluetooth. Open this page in Chrome or Edge on a computer or Android phone' : '',
-    status = [], alarms = {}, readings = [], reading, firmware = '', lastId, heard = 0, waiting, queue = Promise.resolve();
+    status = [], alarms = {}, readings = [], aims = [], reading, firmware = '', lastId, heard = 0, waiting, queue = Promise.resolve();
   const hex = b => [...b].map(x => x.toString(16).padStart(2, '0')).join('');
   const pause = ms => new Promise(r => setTimeout(r, ms));
   const channel = probe => probe * 2;  // the TP920's probes are channels 2 and 4; alarms on 1 and 3 never ring
@@ -290,6 +321,8 @@ const direct = (() => {  // keep in step with thermo.swift, which documents the 
     const s = await request(STATUS), a = {};
     for (const p of [1, 2]) a[p] = await request(GET_ALARM, [channel(p)], 1);
     status = s; alarms = a;
+    const targets = Object.fromEntries([1, 2].filter(p => a[p][1] === MODES.target).map(p => [p, decode(a[p][2], a[p][3])]));
+    if (JSON.stringify(targets) !== JSON.stringify(aims.at(-1)?.targets)) aims.push({event: 'targets', time: Date.now() / 1000, targets});
   }
   async function open(d, current) {
     const step = async p => { const v = await p; if (!current()) throw Error(GONE); return v; };  // stop if disconnected meanwhile
@@ -349,6 +382,7 @@ const direct = (() => {  // keep in step with thermo.swift, which documents the 
   return {
     state, disconnect,
     history: async since => readings.filter(r => r[0] > since),
+    lines: () => [...aims, ...readings].sort((a, b) => (a.time ?? a[0]) - (b.time ?? b[0])),  // like a cook's file on the Mac
     post: (path, body) => inTurn(async () => {
       if (!ready) throw Error(GONE);
       await {units: () => setAndCheck(UNITS, body.units === 'C' ? ON : OFF, 0), beeper: () => setAndCheck(BEEPER, body.on ? ON : OFF, 1),
@@ -366,7 +400,7 @@ const direct = (() => {  // keep in step with thermo.swift, which documents the 
           : `The browser couldn’t use Bluetooth. Check that Bluetooth is on and allowed for this browser. (${e.message})`;
         return;
       } finally { choosing = false; }
-      if (picked.id !== lastId) { readings = []; reading = undefined; lastId = picked.id; }
+      if (picked.id !== lastId) { readings = []; aims = []; reading = undefined; lastId = picked.id; }
       device = picked; ready = hadContact = false; problem = 'Connecting to the thermometer';
       picked.ongattserverdisconnected = () => { if (ready && device === picked) lost(); };
       keepOpen();
@@ -524,6 +558,160 @@ function qr(text) {
   return grid;
 }
 
+// ---- Finish time and CSV. Both depend only on what they are given. ----
+// When a probe will reach its target, as [soonest, latest] in seconds after its last reading. Null means no estimate: too
+// few readings, or a temperature that is steady, falling or levelling off. `rows` are [time, probe 1, probe 2] in °C.
+function estimate(rows, probe, target) {
+  const at = [];  // up to the last 20 minutes, back to the latest gap
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const t = rows[i][0], c = rows[i][probe];
+    if (c == null || (at.length && (at.at(-1)[0] - t > 60 || at[0][0] - t > 1200))) break;
+    at.push([t, c]);
+  }
+  if (at.length < 30 || at[0][0] - at.at(-1)[0] < 300) return null;
+  const now = at[0][0], span = now - at.at(-1)[0];
+  const rate = list => {  // °C a second, by least squares
+    const n = list.length, mt = list.reduce((a, p) => a + p[0] - now, 0) / n, mc = list.reduce((a, p) => a + p[1], 0) / n;
+    return list.reduce((a, p) => a + (p[0] - now - mt) * (p[1] - mc), 0) / list.reduce((a, p) => a + (p[0] - now - mt) ** 2, 0);
+  };
+  const whole = rate(at), recent = rate(at.filter(p => now - p[0] <= span / 3)), left = target - at[0][1];
+  if (left <= 0 || Math.min(whole, recent) < 3 / 3600 || recent < whole / 2) return null;  // under 3 °C an hour is a stall
+  // Meat warms more slowly as it nears the heat around it, so the range reaches further on the late side.
+  const range = [left / (Math.max(whole, recent) * 1.1), left / (Math.min(whole, recent) * .6)];
+  return range[1] > 12 * 3600 ? null : range;
+}
+// A cook's lines, as cooks.swift describes them, to one row for each reading. Times are local, as spreadsheets expect.
+function csv(lines) {
+  let targets = {};
+  const two = n => String(n).padStart(2, '0'), out = ['Time,Probe 1 (C),Probe 1 target (C),Probe 2 (C),Probe 2 target (C)'];
+  for (const l of lines) {
+    if (!Array.isArray(l)) { targets = l.targets ?? targets; continue; }
+    const d = new Date(l[0] * 1000);
+    out.push([`${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}`, l[1], targets[1], l[2], targets[2]].map(v => v ?? '').join());
+  }
+  return out.join('\r\n') + '\r\n';
+}
+function download(lines, start) {
+  const d = new Date(start * 1000), url = URL.createObjectURL(new Blob([csv(lines)], {type: 'text/csv'}));
+  el('a', {href: url, download: `cook ${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}.csv`}).click();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
+// ---- Setups and cooks, kept by the Mac app. ----
+// A version is {id, setup, made, meat, cut, roles, alarms, rest, notes}, with temperatures in °C and rest in minutes. It never
+// changes: saving makes another with the same `setup`. Its number is its place among them, oldest first.
+// The built-in ones use the US safe minimums (foodsafety.gov). Cooks refer to them, so add to this list but never edit it.
+const BUILT_IN = [
+  ['Chicken', 'Whole', ['Breast', 'Thigh'], [73.9, 73.9], 0, 'US safe minimum: 165 °F (73.9 °C). Keep the probes off the bone.'],
+  ['Turkey', 'Whole', ['Breast', 'Thigh'], [73.9, 73.9], 0, 'US safe minimum: 165 °F (73.9 °C). Keep the probes off the bone.'],
+  ['Beef', 'Steak or roast', ['Center', ''], [62.8], 3, 'US safe minimum: 145 °F (62.8 °C), then 3 minutes of rest.'],
+  ['Pork', 'Chop or roast', ['Center', ''], [62.8], 3, 'US safe minimum: 145 °F (62.8 °C), then 3 minutes of rest.'],
+  ['Lamb', 'Chop or roast', ['Center', ''], [62.8], 3, 'US safe minimum: 145 °F (62.8 °C), then 3 minutes of rest.'],
+  ['Ground meat', 'Beef, pork or lamb', ['Center', ''], [71.1], 0, 'US safe minimum: 160 °F (71.1 °C). Ground poultry needs 165 °F (73.9 °C).'],
+  ['Fish', 'Fillet or whole', ['Thickest part', ''], [62.8], 0, 'US safe minimum: 145 °F (62.8 °C).'],
+].map(([meat, cut, roles, temps, rest, notes], i) => {
+  const id = n => `7e3b1c00-5a1e-4c00-8${n}00-0000000000${String(i + 1).padStart(2, '0')}`;
+  return {id: id(1), setup: id(0), meat, cut, roles, alarms: [0, 1].map(p => temps[p] ? {mode: 'target', high: temps[p]} : {mode: 'off'}), rest, notes};
+});
+let versions = [], shownSetup = null, shownAt = 0, edited = false, working = false, setupUnits, setupsKey, cooksFor;
+const every = () => [...BUILT_IN, ...versions], versionsOf = setup => every().filter(v => v.setup === setup);
+const title = v => [v.meat, v.cut].filter(Boolean).join(', ') || 'Setup';
+const numbered = v => { const n = versionsOf(v.setup).findIndex(x => x.id === v.id); return title(v) + (n < 0 ? '' : `, version ${n + 1}`); };
+const setupProbes = [1, 2].map(n => {
+  const temp = () => { const i = el('input', {type: 'number', c: null}); i.addEventListener('input', () => { i.c = i.value === '' ? null : Math.round(toC(+i.value) * 10) / 10; }); return i; };
+  const q = {role: el('input', {type: 'text', maxLength: 40, autocomplete: 'off'}), low: temp(), high: temp(), highName: el('span')};
+  q.mode = el('select', {}, ...[['off', 'No alarm'], ['target', 'Target'], ['range', 'Range']].map(([value, textContent]) => el('option', {value, textContent})));
+  q.lowName = el('span'); q.lowBox = el('label', {}, q.lowName, q.low); q.highBox = el('label', {}, q.highName, q.high);
+  $('setupProbes').append(el('div', {className: 'probeSet'}, el('label', {}, `Probe ${n} is in`, q.role), el('label', {}, 'Alarm', q.mode), el('div', {className: 'temps'}, q.lowBox, q.highBox)));
+  return q;
+});
+function showVersion(v) {  // only fills in the form. Nothing goes to the thermometer before Start cook
+  $('meat').value = v.meat ?? ''; $('cut').value = v.cut ?? ''; $('rest').value = v.rest ?? ''; $('notes').value = v.notes ?? '';
+  setupProbes.forEach((q, i) => { const a = v.alarms?.[i] ?? {mode: 'off'}; q.role.value = v.roles?.[i] ?? ''; q.mode.value = a.mode; q.high.c = a.high ?? null; q.low.c = a.low ?? null; });
+  edited = false; setupUnits = null; drawSetups();
+}
+function showSetup(setup, at) { shownSetup = setup; const all = versionsOf(setup); shownAt = at ?? Math.max(0, all.length - 1); showVersion(all[shownAt] ?? {}); }
+function drawSetups() {
+  $('setups').hidden = link !== local; $('setups').textContent = S.cook ? 'Recording this cook' : 'Setups and cooks';
+  $('export').hidden = link !== direct || !history.length;
+  if (link !== local || !$('cooking').open) return;
+  const all = versionsOf(shownSetup), fresh = !all.length;
+  const options = [...new Set(every().map(v => v.setup))].map(id => [id, title(versionsOf(id).at(-1))]), key = JSON.stringify(options);
+  if (key !== setupsKey) { setupsKey = key; $('setup').replaceChildren(...options.map(([value, textContent]) => el('option', {value, textContent})), el('option', {value: 'new', textContent: 'New setup…'})); }
+  $('setup').value = fresh ? 'new' : shownSetup;
+  $('version').textContent = fresh ? 'New' : `${shownAt + 1}/${all.length}`;
+  $('setup').disabled = working || edited; $('older').disabled = working || edited || shownAt < 1; $('newer').disabled = working || edited || shownAt >= all.length - 1;
+  if (setupUnits !== F()) { setupUnits = F(); for (const q of setupProbes) for (const i of [q.high, q.low]) i.value = i.c == null ? '' : set(i.c); }
+  for (const q of setupProbes) {
+    const m = q.mode.value, unit = F() ? '°F' : '°C';
+    q.highBox.hidden = m === 'off'; q.lowBox.hidden = m !== 'range'; q.lowName.textContent = 'Below ' + unit; q.highName.textContent = (m === 'range' ? 'Above ' : 'At ') + unit;
+  }
+  $('setupFields').disabled = working;
+  $('startCook').hidden = !!S.cook; $('finishCook').hidden = !S.cook; $('startCook').disabled = working || edited || fresh || S.connection !== 'connected'; $('finishCook').disabled = working;
+  $('startCook').title = edited || fresh ? 'Save it first' : S.connection !== 'connected' ? 'Connect the thermometer first' : '';
+  $('saveSetup').disabled = working || !edited; $('undoSetup').hidden = !edited;
+  if (cooksFor !== (S.cook?.id ?? '')) { cooksFor = S.cook?.id ?? ''; listCooks(); }
+}
+async function listCooks() {
+  let list;
+  try { list = await local.kept('cooks'); } catch (e) { cooksFor = null; $('cooks').replaceChildren(el('li', {className: 'quiet', textContent: e.message + '.'})); return; }
+  $('cooks').replaceChildren(...list.length ? list.map(c => {
+    const mins = Math.round((c.last - c.start) / 60), long = mins < 60 ? `${mins} min` : `${Math.floor(mins / 60)} h ${mins % 60} min`;
+    const save = el('button', {type: 'button', className: 'plain', textContent: 'Export CSV', onclick: async () => {
+      save.disabled = true;
+      try { download(await local.kept('cook?id=' + c.id), c.start); } catch (e) { $('setupSay').textContent = e.message + '.'; } finally { save.disabled = false; }
+    }});
+    return el('li', {}, el('span', {}, numbered(c.version), el('br'), el('span', {className: 'quiet', textContent: new Date(c.start * 1000).toLocaleString([], {dateStyle: 'medium', timeStyle: 'short'}) + (c.ended ? `, ${long}` : ', recording now')})), save);
+  }) : [el('li', {className: 'quiet', textContent: 'None yet. Start cook records one here.'})]);
+}
+$('setups').onclick = () => {
+  $('setupSay').textContent = ''; cooksFor = null; $('cooking').showModal();
+  if (edited) return drawSetups();
+  const now = S.cook?.version ?? versions.at(-1) ?? BUILT_IN[0], at = versionsOf(now.setup).findIndex(v => v.id === now.id);
+  if (shownSetup && !S.cook) showSetup(shownSetup, shownAt); else showSetup(now.setup, at < 0 ? undefined : at);
+};
+$('closeCooking').onclick = () => $('cooking').close();
+$('setup').onchange = () => {
+  $('setupSay').textContent = '';
+  if ($('setup').value === 'new') { showSetup(crypto.randomUUID()); $('meat').focus(); } else showSetup($('setup').value);
+};
+$('older').onclick = () => { $('setupSay').textContent = ''; showSetup(shownSetup, shownAt - 1); };
+$('newer').onclick = () => { $('setupSay').textContent = ''; showSetup(shownSetup, shownAt + 1); };
+$('undoSetup').onclick = () => { $('setupSay').textContent = ''; showSetup(shownSetup, shownAt); };
+$('setupForm').oninput = () => { edited = true; $('setupSay').textContent = ''; drawSetups(); };
+$('setupForm').onsubmit = async e => {
+  e.preventDefault();
+  const say = $('setupSay'), rest = +$('rest').value;
+  if (working || !edited) return;
+  if (!$('meat').value.trim()) { say.textContent = 'Enter the meat first.'; return; }
+  if (!(rest >= 0 && rest <= 1440)) { say.textContent = 'Rest must be between 0 and 1440 minutes.'; return; }
+  const alarms = setupProbes.map(q => ({mode: q.mode.value, ...(q.mode.value !== 'off' && {high: q.high.c}), ...(q.mode.value === 'range' && {low: q.low.c})}));
+  for (const [i, a] of alarms.entries()) {
+    const temps = [a.high, a.low].filter(c => c !== undefined);
+    if (temps.some(c => c == null || !(c >= 0 && c <= 300))) { say.textContent = `Probe ${i + 1} needs a temperature between ${set(0)}° and ${set(300)}°.`; return; }
+    if (a.low >= a.high) { say.textContent = `Probe ${i + 1}’s low temperature must be below the high one.`; return; }
+  }
+  const v = {id: crypto.randomUUID(), setup: shownSetup, made: Date.now() / 1000, meat: $('meat').value.trim(), cut: $('cut').value.trim(), roles: setupProbes.map(q => q.role.value.trim()), alarms, rest, notes: $('notes').value.trim()};
+  working = true;
+  const saved = await send('setups', v, say, 'Saved.');
+  working = false;
+  if (saved) { if (!versions.some(x => x.id === v.id)) versions.push(v); showSetup(v.setup); say.textContent = `Saved as version ${shownAt + 1}.`; } else drawSetups();
+};
+$('startCook').onclick = async () => {
+  const v = versionsOf(shownSetup)[shownAt], say = $('setupSay');
+  if (!v || edited || working) return;
+  working = true;
+  try {
+    for (const [i, a] of v.alarms.entries()) {  // each is read back from the thermometer before the next step
+      if (!await send('alarm', {probe: i + 1, ...a}, say, 'Sending…')) { say.textContent = `Probe ${i + 1}’s alarm isn’t set, and the cook hasn’t started. ${say.textContent}`; return; }
+      probes[i].dirty = false; probes[i].result.textContent = '';
+    }
+    if (!await send('cook/start', {version: v}, say, 'Set. Recording this cook.')) say.textContent = `The alarms are set, but the cook isn’t being recorded. ${say.textContent}`;
+  } finally { working = false; draw(); }
+};
+$('finishCook').onclick = async () => { working = true; await send('cook/stop', {}, $('setupSay'), 'Cook finished and saved. The thermometer’s alarms stay as they are.'); working = false; draw(); };
+$('export').onclick = () => { const lines = direct.lines(); download(lines, lines.find(Array.isArray)?.[0] ?? Date.now() / 1000); };
+
 let changes = 0;  // a poll that started before a change must not overwrite its result
 async function act(path, body = {}) {
   changes++;
@@ -543,7 +731,7 @@ async function send(path, body, say, done) {
 
 const probes = [1, 2].map(n => {
   const p = {n, dirty: false};
-  p.age = el('span', {className: 'age'}); p.temp = el('p', {className: 'temp'}); p.say = el('p', {className: 'say'});
+  p.age = el('span', {className: 'age'}); p.temp = el('p', {className: 'temp'}); p.toGo = el('span'); p.eta = el('span'); p.say = el('p', {className: 'say'}, p.toGo, p.eta); p.role = el('span');
   p.fill = el('div', {className: 'fill'}); p.band = el('div', {className: 'band', hidden: true});
   p.lo = el('span', {style: 'left:0;transform:none'}); p.hi = el('span', {style: 'left:auto;right:0;transform:none'});
   const seg = el('div', {className: 'seg'});
@@ -566,7 +754,7 @@ const probes = [1, 2].map(n => {
   });
   const open = on => { p.editing = on; tin.className = on ? 'tin editing' : 'tin'; p.edit.textContent = on ? 'Close' : 'Change alarm'; p.edit.setAttribute('aria-expanded', on); };
   p.edit = el('button', {type: 'button', className: 'plain edit', onclick: () => open(!p.editing)});  // on a phone; wider screens always show the alarm
-  const tin = el('article', {className: 'tin'}, el('h2', {}, el('i', {className: 'key'}), 'Probe ' + n, p.age), p.temp, p.say,
+  const tin = el('article', {className: 'tin'}, el('h2', {}, el('i', {className: 'key'}), p.role, p.age), p.temp, p.say,
     el('div', {className: 'rail', ariaHidden: 'true'}, el('div', {className: 'track'}, p.fill), p.band, p.lo, p.hi), p.edit, form);
   open(false);
   tin.style.setProperty('--c', `var(--p${n})`);
@@ -726,17 +914,21 @@ function drawBluetooth() {
   $('found').replaceChildren(...found.map(f => el('button', {type: 'button', onclick: () => act('connect', {id: f.id})}, f.name, el('small', {textContent: f.near}))));
 }
 
+function ready([soon, late]) {  // rounded outwards, and more coarsely further away
+  const now = Date.now() / 1000 - age(), step = late > 1800 ? 300 : 60;
+  return `Ready ${clock(Math.floor((now + soon) / step) * step)} to ${clock(Math.ceil((now + late) / step) * step)}`;
+}
 function draw() {
-  drawBluetooth(); drawSharing();
+  drawBluetooth(); drawSharing(); drawSetups();
   const c = S.connection, ok = c === 'connected', r = S.reading, old = age() > OLD, ringing = ok && r && !old && r.ringing.length > 0;
   const last = r && c !== 'off' && c !== 'choosing';  // out of contact, the last reading stays, with its age
   $('name').textContent = S.name ? 'ThermoPro ' + S.name : 'Thermometer';
   $('info').textContent = ok && r ? `Battery ${r.battery}%` : ok ? '' : 'Not connected';
-  $('banner').hidden = ok && !ringing && !(r && old); $('banner').className = ringing ? 'ringing' : ''; const watching = link === shared && !shared.mayChange(); $('bannerSnooze').hidden = !ringing || watching;
+  $('banner').hidden = ok && !ringing && !(r && old) && S.cook?.saved !== false; $('banner').className = ringing ? 'ringing' : ''; const watching = link === shared && !shared.mayChange(); $('bannerSnooze').hidden = !ringing || watching;
   const ask = link !== shared && (c === 'off' || (c === 'blocked' && link === direct)), able = link === local || !!navigator.bluetooth;
   $('connect').hidden = !(ask && able); $('join').hidden = !(ask && link === direct && !cook); $('different').hidden = !(link === local && S.id && !ok && c);
   $('banner').firstChild.textContent = ask && notice ? notice + '.' : ask ? (S.problem ? S.problem.replace(/\.?$/, '.') : 'Turn the thermometer on, then connect to it.')
-    : ringing ? `Probe ${r.ringing.join(' and probe ')}’s alarm is ringing.` : ok ? 'No new reading from the thermometer. Check that it’s on and nearby.' : (S.problem || (c === 'choosing' ? 'Choose your thermometer' : 'Connecting')) + (link === shared ? '.' : c === 'lost' || c === 'connecting' ? '. Check that it’s on, nearby, and not connected to the phone app.' : '');
+    : ringing ? `Probe ${r.ringing.join(' and probe ')}’s alarm is ringing.` : ok && !(r && old) && S.cook?.saved === false ? 'This cook isn’t being saved. Check the free space on your Mac.' : ok ? 'No new reading from the thermometer. Check that it’s on and nearby.' : (S.problem || (c === 'choosing' ? 'Choose your thermometer' : 'Connecting')) + (link === shared ? '.' : c === 'lost' || c === 'connecting' ? '. Check that it’s on, nearby, and not connected to the phone app.' : '');
   $('device').disabled = !ok || busy || watching; $('device').className = watching ? 'device watching' : 'device';
   if (ok && !busy) { setUnits(S.units); setBeeper(S.beeper); }
   const max = F() ? 400 : 200, min = F() ? 32 : 0, at = c => Math.max(0, Math.min(100, (show(c) - min) / (max - min) * 100));
@@ -753,7 +945,11 @@ function draw() {
     let t = 'No alarm set';
     if (live && a.mode === 'range') t = c == null ? `Alarm outside ${set(a.low)}° to ${set(a.high)}°` : c > a.high ? `Above the ${set(a.high)}° limit` : c < a.low ? `Below the ${set(a.low)}° limit` : `Within ${set(a.low)}° to ${set(a.high)}°`;
     else if (live) t = c == null ? `Alarm at ${set(a.high)}°` : c >= a.high ? `Reached the ${set(a.high)}° target` : `${(show(a.high) - show(c)).toFixed(0)}° to go until ${set(a.high)}°`;
-    p.say.textContent = ok ? t : '';
+    const heading = live && a.mode === 'target' && c != null && c < a.high, eta = heading && !old && estimate(history, p.n, a.high);
+    if (live && a.mode === 'target' && c >= a.high && S.cook?.version.rest) t += `. Rest ${S.cook.version.rest} min`;
+    p.toGo.textContent = ok ? t : '';
+    p.eta.textContent = !ok || !heading || old ? '' : eta ? ready(eta) : 'No estimate yet';
+    p.role.textContent = `Probe ${p.n}` + (S.cook?.version.roles?.[p.n - 1] ? `: ${S.cook.version.roles[p.n - 1]}` : '');
     if (a && !p.dirty) {
       p.mode = a.mode === 'other' ? 'target' : a.mode;
       const key = [a.raw, S.units].join();
@@ -785,6 +981,7 @@ function plot() {
   if (all.length < 2) { box.append(el('p', {className: 'quiet', textContent: 'The line appears after a few readings from a plugged-in probe.'})); $('rows').replaceChildren(); return; }
   const step = Math.ceil(all.length / 600), pts = all.filter((_, i) => i % step === 0 || i === all.length - 1);
   const limits = (S.alarms || []).filter(a => a.mode !== 'off').flatMap(a => [['high', a.high], ['low', a.low]].filter(x => x[1] != null).map(([k, v]) => ({v: show(v), low: k === 'low', name: `P${a.probe} ${a.mode === 'range' ? k : 'target'} ${set(v)}°`})));
+  for (let i = limits.length; i-- > 1;) { const same = limits.slice(0, i).find(m => m.v === limits[i].v && m.low === limits[i].low); if (same) { same.name += ', ' + limits[i].name; limits.splice(i, 1); } }  // or the names would overlap
   const vals = pts.flatMap(h => [h[1], h[2]]).filter(v => v != null).map(show);
   let lo = Math.min(...vals), hi = Math.max(...vals);
   const pad = Math.max((hi - lo) * .15, 2); lo -= pad; hi += pad;
@@ -832,6 +1029,7 @@ async function poll() {
       if (s.id && s.id !== charted) { if (charted) { history = []; h.length = 0; } charted = s.id; }  // another thermometer, another chart
       history.push(...h);
     }
+    if (from === local && S.setups != null && S.setups !== versions.length) versions = await local.kept('setups');
   } catch (e) {
     if (from !== link) return;
     if (e.over) return leaveCook(e.message);

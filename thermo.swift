@@ -1,5 +1,5 @@
 // ThermoPro TP920 over Bluetooth. main.swift starts it, alerts.swift decides when to alert you, push.swift
-// sends that to your phone, and check.swift tests them.
+// sends that to your phone, cooks.swift records cooks, and check.swift tests them.
 //   scan [N]            print N readings as JSON lines (default 5; 0 = until stopped)
 //   scan serve PORT PAGE   keep a connection open and serve PAGE (an HTML file) on 127.0.0.1
 //   scan check          test the promises below without using Bluetooth; build.sh runs this
@@ -225,19 +225,22 @@ final class Thermometer {
     private var found: [(id: UUID, name: String, signal: Int, seen: Double)] = []  // while listing
     private var status: [UInt8] = [], alarms: [Int: [UInt8]] = [:]
     private var history: [Reading] = []
+    private var cooking = CookState()
+    private let shelf: Shelf?  // nil when only printing readings
     private var alerting = AlertState(), alerted: [(time: Double, alert: Alert)] = []
     var onReading: ((Reading, [UInt8]) -> Void)?
     var onAlert: ((Alert, Reading?) -> Void)?  // called with the lock held, so it must not call back
 
-    init(radio: Radio, clock: Clock, choice: Choice, name: String, keepTrying: Bool, save: @escaping (Choice, String) -> Void) {
+    init(radio: Radio, clock: Clock, choice: Choice, name: String, keepTrying: Bool, shelf: Shelf?, save: @escaping (Choice, String) -> Void) {
+        self.shelf = shelf; cooking = shelf?.resume() ?? CookState()
         self.radio = radio; self.clock = clock; self.choice = choice; self.name = name; self.keepTrying = keepTrying; self.save = save
     }
-    convenience init() {
+    convenience init(shelf: Shelf?) {
         self.init(radio: MacRadio(), clock: MacClock(), choice: .load(), name: UserDefaults.standard.string(forKey: "name") ?? "",
-                  keepTrying: serving) { $0.save(name: $1) }
+                  keepTrying: serving, shelf: shelf) { $0.save(name: $1) }
     }
 
-    func sync<T>(_ f: () -> T) -> T { lock.lock(); defer { lock.unlock() }; return f() }
+    func sync<T>(_ f: () throws -> T) rethrows -> T { lock.lock(); defer { lock.unlock() }; return try f() }
 
     private var connection: Connection {  // call with the lock held
         if choice.mode == .off { return .off }
@@ -253,19 +256,25 @@ final class Thermometer {
         alerted = (alerted + new.map { (clock.now, $0) }).suffix(50)
         for a in new { onAlert?(a, history.last) }
     }
-    // While an alarm is set. It ends half an hour after the last reading, or a thermometer switched off with its
+    private func record(_ event: CookEvent) {  // call with the lock held
+        let (state, lines) = cooking.after(event, at: clock.now)
+        cooking = state
+        shelf?.write(lines)
+    }
+    // While an alarm is set or a cook is being recorded. It ends half an hour after the last reading, or a thermometer switched off with its
     // alarm still set would keep the Mac awake for good.
     var mustStayAwake: Bool {
-        sync { choice.mode == .auto && alarms.values.contains { $0[1] != modeOff } && clock.now - (history.last?.time ?? 0) < 1800 }
+        sync { choice.mode == .auto && (cooking.started != nil || alarms.values.contains { $0[1] != modeOff }) && clock.now - (history.last?.time ?? 0) < 1800 }
     }
 
     func start() {
+        sync { record(.tick) }  // a cook left unfinished long ago is over
         if sync({ choice.mode }) == .auto { ble.async { self.startRadio() } }
         else if sync({ choice.mine }) != nil { sync { problem = released } }
         clock.every(5, on: ble) { [self] in
             sync { found.removeAll { clock.now - $0.seen > 15 } }
             if device != nil, clock.now - lastSeen > 20, !radio.hangUp() { dropped("Lost contact with the thermometer") }
-            sync { note(.tick(connection)) }
+            sync { note(.tick(connection)); record(.tick) }
         }
         // Pick up changes made with the thermometer's own buttons.
         clock.every(15, on: ops) { [self] in if sync({ ready }) { try? refresh() } }
@@ -341,7 +350,7 @@ final class Thermometer {
                             alarms: Int(d[2]), probes: [decode(d[5], d[6]), decode(d[9], d[10])])
             sync {
                 history.append(r); if history.count > 30_000 { history.removeFirst(5_000) }  // about 12 hours
-                note(.reading(probes: r.probes, battery: r.battery))
+                note(.reading(probes: r.probes, battery: r.battery)); record(.reading(r.probes))
             }
             onReading?(r, b)
         } else if let w = waiting, w.match(frame) {
@@ -369,7 +378,7 @@ final class Thermometer {
             letGo()
             sync {
                 if let pick {
-                    if choice.mine != id { history = []; firmware = ""; alerting = AlertState(); alerted = [] }
+                    if choice.mine != id { history = []; firmware = ""; alerting = AlertState(); alerted = []; record(.stop) }
                     choice.mine = id; name = pick.name
                 }
                 choice.mode = .auto; hadContact = false; save(choice, name); problem = "Connecting to the thermometer"
@@ -402,7 +411,8 @@ final class Thermometer {
         guard s.count >= 3, a.allSatisfy({ $0.count == 6 }) else { throw Failure(status: 502, message: "Unexpected reply from the thermometer") }
         sync {
             status = s; alarms = [1: a[0], 2: a[1]]
-            note(.targets(alarms.filter { $0.value[1] == modeTarget }.compactMapValues { decode($0[2], $0[3]) }))
+            let targets = alarms.filter { $0.value[1] == modeTarget }.compactMapValues { decode($0[2], $0[3]) }
+            note(.targets(targets)); record(.targets(targets))
         }
     }
 
@@ -434,6 +444,25 @@ final class Thermometer {
         }
     }
 
+    // MARK: Setups and cooks. The page sets a cook's alarms first, through setAlarm.
+
+    func saveVersion(_ version: [String: Any]) throws { try sync { try shelf?.save(version) } }
+    func startCook(_ version: [String: Any]) throws {
+        try run { [self] in
+            try sync {
+                record(.tick)
+                guard let shelf, cooking.started == nil else { throw Failure(status: 409, message: "Finish the cook that's being recorded first") }
+                try shelf.begin(version)
+                record(.start(version: String(decoding: json(version), as: UTF8.self)))
+                if !shelf.saved { record(.stop); throw Failure(status: 500, message: "The cook couldn't be saved. Check the free space on your Mac") }
+            }
+        }
+    }
+    func stopCook() { sync { record(.stop) } }
+    func versions() -> [[String: Any]] { sync { shelf?.versions ?? [] } }
+    func cooks() -> [[String: Any]] { shelf?.cooks() ?? [] }
+    func cook(_ id: String) throws -> Data { try shelf?.cook(id) ?? Data("[]".utf8) }
+
     // MARK: State for the dashboard
 
     func state() -> [String: Any] {
@@ -450,6 +479,8 @@ final class Thermometer {
                             "low": mode == "range" ? number(decode(a[4], a[5])) : NSNull(), "raw": hex(Array(a[1...]))]
                 }
             }
+            o["setups"] = shelf?.versions.count ?? 0  // so that a page knows when to fetch them again
+            if let shelf, let c = shelf.current, let start = cooking.started { o["cook"] = ["id": c.id, "start": start, "version": c.version, "saved": shelf.saved] as [String: Any] }
             if let r = history.last {
                 o["reading"] = ["time": r.time, "age": clock.now - r.time, "battery": r.battery, "units": r.units, "ringing": (1...2).filter { r.alarms >> (Int(channel($0)) - 1) & 1 == 1 }, "probes": r.probes.map(number)]
             }
@@ -486,6 +517,11 @@ func api(_ t: Thermometer, _ path: String, _ body: [String: Any]) throws -> [Str
         try t.setBeeper(n.boolValue ? on : off)
     case "/api/backlight": try t.backlight()
     case "/api/snooze": try t.snooze()
+    case "/api/setups": try t.saveVersion(body)
+    case "/api/cook/start":
+        guard let v = body["version"] as? [String: Any], v["id"] is String else { throw bad("version must be the setup version to cook from") }
+        try t.startCook(v)
+    case "/api/cook/stop": t.stopCook()
     case "/api/alarm":
         guard let p = body["probe"] as? Int, [1, 2].contains(p) else { throw bad("probe must be 1 or 2") }
         switch body["mode"] as? String {
@@ -571,6 +607,9 @@ final class Server {
             case ("GET", "/api/state"): return reply(200, t.state())
             case ("GET", "/api/history"):
                 return reply(200, t.historySince(Double(url?.queryItems?.first { $0.name == "since" }?.value ?? "") ?? 0))
+            case ("GET", "/api/setups"): return reply(200, t.versions())
+            case ("GET", "/api/cooks"): return reply(200, t.cooks())
+            case ("GET", "/api/cook"): return (200, "application/json", try t.cook(url?.queryItems?.first { $0.name == "id" }?.value ?? ""))
             case ("POST", _):
                 guard h["content-type"]?.hasPrefix("application/json") == true,
                       let o = try? JSONSerialization.jsonObject(with: body) as? [String: Any] else { return reply(400, ["error": "Send a JSON object"]) }

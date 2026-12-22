@@ -43,6 +43,18 @@ ThermoScan shows a thermometer in the menu bar while it runs. Its menu has Disco
 
 The thermometer accepts one connection at a time, so close the phone app and any other copy of the dashboard first. **Disconnect** releases it for the TempPro app, and nothing reconnects until you click Connect.
 
+### Setups and cooks
+
+Click **Setups and cooks** to keep what you cook and how: the meat, the cut, where each probe goes, the alarms, the rest and your notes. The built-in setups use US safe minimum temperatures.
+
+- **Save new version** never changes an old one. The arrows, such as ‹ 3/4 ›, move between versions without touching the thermometer.
+- **Start cook** sends the version's alarms, reads them back, and records every reading until you click **Finish cook**. A cook survives quitting the app, and ends by itself after four hours without a probe plugged in.
+- **Export CSV** makes a spreadsheet of any cook, with temperatures and targets in °C.
+
+It's all kept on the Mac, in `~/Library/Application Support/ThermoScan`. The browser version can't save setups or cooks yet, but it can export the readings on its page.
+
+Both versions estimate when a probe will reach its target. The estimate follows the recent trend, so it can't foresee a stall. During one it says "No estimate yet". Alerts don't depend on it.
+
 ## Alerts on your phone, from the Mac app
 
 Your phone can open the Mac's dashboard from anywhere and get an alert when a probe is 5 °C from its target, when it gets there, when the battery is low, and after a minute without contact.
@@ -52,13 +64,13 @@ Your phone can open the Mac's dashboard from anywhere and get an alert when a pr
 3. Open the address it prints on your phone. On an iPhone, tap Share, then **Add to Home Screen**, and open it from there.
 4. Tap **Get alerts here**. A test alert should arrive.
 
-The address works only on your private Tailscale network and only for your login. Alerts go through Apple's or Google's push service, encrypted so that only your phone can read them. The Mac must be on and online. It won't fall asleep by itself while an alarm is set, but closing a laptop's lid still puts it to sleep. `./dashboard.sh phone off` undoes the setup.
+The address works only on your private Tailscale network and only for your login. Alerts go through Apple's or Google's push service, encrypted so that only your phone can read them. The Mac must be on and online. It won't fall asleep by itself while an alarm is set or a cook is being recorded, but closing a laptop's lid still puts it to sleep. `./dashboard.sh phone off` undoes the setup.
 
 ## Tests
 
-`./build.sh` and the hosted build check the Bluetooth promises, and fail if one is broken: the browser's chooser opens only from a click, it asks only for thermometers, only nine known commands are sent, a second thermometer is ignored, and Disconnect stays disconnected. The hosted build also runs one shared cook through the sharing service, with a fake clock and a fake push service.
+`./build.sh` and the hosted build check the Bluetooth promises, and fail if one is broken: the browser's chooser opens only from a click, it asks only for thermometers, only nine known commands are sent, a second thermometer is ignored, and Disconnect stays disconnected. They also check the estimate and the CSV, on a made-up cook with a stall. The hosted build also runs one shared cook through the sharing service, with a fake clock and a fake push service.
 
-`./build.sh` also runs the Mac app against a fake thermometer and a fake clock. That covers every connection state, the alert rules, and a 12-hour cook with dropouts, in under a second.
+`./build.sh` also runs the Mac app against a fake thermometer and a fake clock. That covers every connection state, the alert rules, and a 12-hour cook with dropouts that is recorded across a restart, in under a second.
 
 To run them alone:
 
@@ -79,7 +91,7 @@ They are the only tests of the Mac's real Bluetooth. Nothing tests the browser's
 
 ## How it works
 
-`thermo.swift` is the Mac app and documents the protocol. `alerts.swift` decides when to alert, `push.swift` sends alerts to your phone, `check.swift` holds the fakes and checks, and `main.swift` starts it all. `dashboard.html` is the whole page, including its own copy of the protocol for Web Bluetooth.
+`thermo.swift` is the Mac app and documents the protocol. `alerts.swift` decides when to alert, `cooks.swift` records cooks and stores setups, `push.swift` sends alerts to your phone, `check.swift` holds the fakes and checks, and `main.swift` starts it all. `dashboard.html` is the whole page, including its own copy of the protocol for Web Bluetooth.
 
 `share.mjs` is the sharing service: who may do what, and when to alert. `api/share.mjs` runs it on Vercel with R2, and `web.mjs` runs it on your computer for `./dashboard.sh web`. `web/` holds what a phone needs for alerts.
 

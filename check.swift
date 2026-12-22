@@ -89,10 +89,10 @@ final class FakeThermometer: Radio {
 // The app with the fakes in place of the Mac's own radio and clock. Nothing is read from or saved to your settings.
 final class World {
     let clock = FakeClock(), radio: FakeThermometer, t: Thermometer
-    init(chosen: Bool) {
+    init(chosen: Bool, folder: URL? = nil) {
         radio = FakeThermometer(clock)
         t = Thermometer(radio: radio, clock: clock, choice: Choice(mine: chosen ? radio.id : nil, mode: chosen ? .auto : .off),
-                        name: "", keepTrying: true) { _, _ in }
+                        name: "", keepTrying: true, shelf: folder.map { try! Shelf($0) }) { _, _ in }
         clock.flush = { [unowned t] in t.ble.sync {} }
         clock.settle = { [unowned t] in for _ in 0..<3 { t.ble.sync {}; t.ops.sync {} }; t.ble.sync {} }
         t.start()
@@ -111,7 +111,7 @@ final class World {
 
 // MARK: Checks
 
-// Three runs: the connection states, a long cook, and the alert rules the cook doesn't reach.
+// Three runs: the connection states, a long cook recorded across a restart, and the alert rules the cook doesn't reach.
 func check() -> Never {
     var failed = false
     func expect<T: Equatable>(_ what: String, _ got: T, _ want: T) {
@@ -133,11 +133,15 @@ func check() -> Never {
     expect("has only the nine known commands", Cmd.allCases.map(\.rawValue), [0x01, 0x02, 0x20, 0x21, 0x23, 0x24, 0x26, 0x27, 0x41])
 
     // 12 hours. Probe 1 climbs to its target with a wobble. Contact drops hourly: for 45 seconds, but ten minutes at hour 3.
-    w = World(chosen: true)
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("thermoscan-check-" + UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    w = World(chosen: true, folder: folder)
     let start = w.clock.now
     w.radio.temps = { now in [5 + 90 * min((now - start) / 41_400, 1) + 0.4 * sin(now / 7), 110] }
     w.clock.advance(10)
     _ = w.post("alarm", ["probe": 1, "mode": "target", "high": 93])
+    let setup = UUID().uuidString, versions = [1, 2].map { ["id": UUID().uuidString, "setup": setup, "notes": "version \($0)"] }
+    expect("saves versions, never changes one, and starts one cook", versions.map { w.post("setups", $0) } + [w.post("setups", versions[0]), w.post("cook/start", ["version": versions[1]]), w.post("cook/start", ["version": versions[0]])], [200, 200, 409, 200, 409])
     for h in 1...11 {
         w.clock.advance(start + Double(h) * 3600 - w.clock.now)
         w.radio.inRange = false; w.clock.advance(h == 3 ? 600 : 45); w.radio.inRange = true
@@ -145,6 +149,20 @@ func check() -> Never {
     }
     w.clock.advance(3000)
     expect("a 12-hour cook sends each alert once, and keeps the Mac awake", w.alerts + ["awake \(w.t.mustStayAwake)"], ["3h lostContact", "9h lowBattery", "10h early 1", "11h target 1", "awake true"])
+
+    // Quit during the cook and open again: the versions are there, and the same cook carries on.
+    func recorded() -> [CookLine] {
+        let id = w.t.cooks().first?["id"] as? String ?? ""
+        return ((try? JSONSerialization.jsonObject(with: w.t.cook(id))) as? [Any] ?? []).compactMap { CookLine(String(decoding: json($0), as: UTF8.self)) }
+    }
+    let before = recorded(), quitAt = w.clock.now
+    w = World(chosen: true, folder: folder)
+    w.clock.advance(quitAt + 60 - w.clock.now)  // the thermometer reads 20 °C from here, with no alarm
+    _ = w.post("cook/stop")
+    let after = recorded(), cooks = w.t.cooks()
+    expect("quitting the app keeps the versions and the cook", w.t.versions().compactMap { $0["id"] as? String } + cooks.compactMap { ($0["version"] as? [String: Any])?["id"] as? String } + ["ended \(cooks[0]["ended"]!)"], versions.map { $0["id"]! } + [versions[1]["id"]!, "ended true"])
+    let targets = after.compactMap { line -> [Int: Double]? in if case .targets(_, let t) = line { return t } else { return nil } }
+    expect("records every reading and each change of target", [before.count > 20_000, after.count > before.count + 20, targets == [[1: 93], [:]]], [true, true, true])
 
     func alerts(_ events: [AlertEvent]) -> [Alert.Kind] {
         var s = AlertState(), out: [Alert.Kind] = []
