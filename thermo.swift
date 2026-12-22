@@ -576,10 +576,10 @@ func allowed(_ h: [String: String], _ phone: PhoneAccess?) -> Bool {
 }
 
 final class Server {
-    let t: Thermometer, push: Push, listener: NWListener
+    let t: Thermometer, push: Push, home: Home, listener: NWListener
     let net = DispatchQueue(label: "http", attributes: .concurrent)
-    init(_ t: Thermometer, _ push: Push) throws {
-        self.t = t; self.push = push
+    init(_ t: Thermometer, _ push: Push, _ home: Home) throws {
+        self.t = t; self.push = push; self.home = home
         let p = NWParameters.tcp
         p.allowLocalEndpointReuse = true
         p.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: port)!)
@@ -627,6 +627,7 @@ final class Server {
                 switch path {
                 case "/api/alerts/on": try push.add(Phone(o), quiet: o["quiet"] as? Bool == true); return reply(200, t.state())
                 case "/api/alerts/off": push.remove(o["endpoint"] as? String ?? ""); return reply(200, t.state())
+                case "/api/home": return reply(200, try home.handle(o))
                 default: return reply(200, try api(t, path, o))
                 }
             default: return reply(404, ["error": "Not found"])

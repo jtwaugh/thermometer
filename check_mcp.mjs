@@ -1,25 +1,54 @@
-// Signs one made-up app in to mcp.mjs, uses it, and lets its pass run out. Usage: node check_mcp.mjs
+// Signs one made-up app in to a home, reads a made-up browser's thermometer, and removes the app. Usage: node check_mcp.mjs
 import {createHash} from 'node:crypto';
+import {makeHomes} from './home.mjs';
 import {makeMcp} from './mcp.mjs';
+import {memoryStore} from './share.mjs';
 
-let time = 1e9, failed = false;
-const home = 'https://x.test', back = 'https://app.test/back', verifier = 'v'.repeat(43), handle = makeMcp({secret: 'test', now: () => time, log() {}});
-const send = (path, body, headers) => handle(new Request(home + path, {method: 'POST', body, headers}));
+let time = 1e9, failed = false, meanwhile = () => {};
+const now = () => time, store = memoryStore(), homes = makeHomes({store, now, sleep: async () => meanwhile()});
+const site = 'https://x.test', back = 'https://app.test/back', verifier = 'v'.repeat(43), handle = makeMcp({secret: 'test', homes, now, log() {}});
+const send = (path, body, headers) => handle(new Request(site + path, {method: 'POST', body, headers}));
+const ask = async (what, me, more) => { const r = await homes.handle(new Request(site + '/api/home', {method: 'POST', body: JSON.stringify({do: what, me, ...more})})); return r.ok ? r.json() : r.status; };
 function expect(what, got, want) { const ok = JSON.stringify(got) === JSON.stringify(want); if (!ok) failed = true; console.log(ok ? 'pass ' : 'FAIL ', what, ok ? '' : `\n  got  ${JSON.stringify(got)}\n  want ${JSON.stringify(want)}`); }
 
 const {client_id} = await (await send('/register', JSON.stringify({client_name: 'Test', redirect_uris: [back]}))).json();
-const ask = uri => '/authorize?' + new URLSearchParams({response_type: 'code', client_id, redirect_uri: uri, code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256', state: 's'});
-expect('a code is never sent to an address the app didn’t register', (await send(ask('https://evil.test/'), '{"choice":"short"}')).status, 400);
-const code = new URL((await (await send(ask(back), '{"choice":"short"}')).json()).to).searchParams.get('code');
+const page = uri => '/authorize?' + new URLSearchParams({response_type: 'code', client_id, redirect_uri: uri, code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256', state: 's'});
+const allow = async (more, uri = back) => { const r = await send(page(uri), JSON.stringify({choice: 'allow', ...more})); return r.ok ? new URL((await r.json()).to).searchParams.get('code') : r.status; };
 const token = async o => { const r = await send('/token', new URLSearchParams({client_id, ...o})); return r.ok ? r.json() : r.status; };
-expect('a stolen code is useless without its verifier', await token({grant_type: 'authorization_code', code, code_verifier: 'wrong'}), 400);
+const use = async (pass, name, args) => { const r = await send('/api/mcp', JSON.stringify({jsonrpc: '2.0', id: 1, method: 'tools/call', params: {name, arguments: args}}), {authorization: `Bearer ${pass}`}); return r.ok ? JSON.parse((await r.json()).result.content[0].text) : r.status; };
+
+const {me} = await ask('start', undefined, {name: 'Kitchen'}), pair = (await ask('pair', me)).code;
+expect('a code is never sent to an address the app didn’t register', await allow({me}, 'https://evil.test/'), 400);
+expect('nobody gets in without a code from the owner', [await allow({}), await allow({code: 'AAAABBBB'})], [404, 404]);
+const code = await allow({code: pair.toLowerCase()});
+expect('the owner’s code works once', await allow({code: pair}), 404);
+expect('a stolen sign-in is useless without its verifier', await token({grant_type: 'authorization_code', code, code_verifier: 'wrong'}), 400);
 const first = await token({grant_type: 'authorization_code', code, code_verifier: verifier});
-const call = pass => send('/api/mcp', JSON.stringify({jsonrpc: '2.0', id: 1, method: 'tools/call', params: {name: 'read_temperatures'}}), {authorization: `Bearer ${pass}`});
-const read = async pass => { const r = await call(pass); return r.ok ? JSON.parse((await r.json()).result.content[0].text) : r.status; };
-expect('the reading says it is made up', (await read(first.access_token)).made_up, true);
-expect('a renewal note is not a pass', await read(first.refresh_token), 401);
-time += 601;
-expect('a pass runs out', await read(first.access_token), 401);
-const {times_renewed, minutes_since_sign_in} = (await read((await token({grant_type: 'refresh_token', refresh_token: first.refresh_token})).access_token)).connection_test;
-expect('a renewed pass works and remembers the sign-in', [times_renewed, minutes_since_sign_in], [1, 10]);
+
+const sender = await ask('join', undefined, {code: (await use(first.access_token, 'start_session')).link.split('#ai-')[1], name: 'Smoker'});
+const push = more => ask('push', sender.me, {state: {connection: 'connected', reading: {time: 5, age: 2, battery: 90, probes: [60, null]}}, readings: [[5, 60, null]], ...more});
+await push();
+let asked = [];
+meanwhile = async () => { const {ask: a} = await push(); asked.push(a?.path, a?.body.by); if (a) await push({did: {id: a.id, error: ''}}); };
+const lit = await use(first.access_token, 'light_screen');
+expect('an app lights the screen once, and hears that it lit', [lit.result, asked, !!(await push()).ask], ['The screen lit up', ['backlight', undefined], false]);
+asked = [];
+const alarm = () => use(first.access_token, 'set_alarm', {probe: 1, mode: 'target', high_c: 60}), refusal = await alarm();
+await ask('control', me, {on: true});
+const set = await alarm();
+expect('an app changes alarms only once the owner allows it', [/hasn’t let/.test(JSON.stringify(refusal)), await ask('control', sender.me, {on: true}), set.result, asked], [true, 403, 'The thermometer confirmed the alarm', ['alarm', 'Test']]);
+meanwhile = () => {};
+time += 40;
+const seen = await use(first.access_token, 'read_temperatures', {thermometer: 'smoker'});
+expect('an app reads the thermometer, and hears that the reading is old', [seen.probes[0].temperature_f, seen.reading_age_seconds, !!seen.warning], [140, 42, true]);
+expect('a browser that opened the app’s link can’t let others in', [await ask('pair', sender.me), await allow({me: sender.me})], [403, 403]);
+
+const renew = note => token({grant_type: 'refresh_token', refresh_token: note}), second = await renew(first.refresh_token);
+time += 61;
+expect('a renewal note used again later signs the app out', [await renew(first.refresh_token), await use(second.access_token, 'find_thermometers')], [400, 401]);
+const third = await token({grant_type: 'authorization_code', code: await allow({me}), code_verifier: verifier}), {apps} = await ask('list', me);
+await ask('remove', me, {app: apps[0].id});
+expect('a removed app is out at once', [apps.length, await use(third.access_token, 'find_thermometers'), await renew(third.refresh_token)], [1, 401, 400]);
+await ask('stop', me);
+expect('turning it off deletes everything', [...store.files.keys()].filter(k => !k.startsWith('temp/rate/')), []);
 process.exit(failed ? 1 : 0);

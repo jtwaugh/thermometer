@@ -27,7 +27,7 @@ h1 { font-size: 22px; font-weight: 600; margin: 0; }
 header > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 20px; }
 #radio::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 7px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--soft); }
 #radio.on::before { background: var(--rim); box-shadow: none; }
-#disconnect, #alerts, #share, #setups { padding: 3px 12px; font-size: 14px; }
+#disconnect, #alerts, #share, #ai, #setups { padding: 3px 12px; font-size: 14px; }
 h2 { font-size: 17px; font-weight: 600; margin: 0; }
 .quiet { color: var(--soft); }
 #banner { background: var(--rim); color: var(--on-rim); padding: 9px 18px; border-radius: 8px; display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 54px; }
@@ -39,13 +39,13 @@ dialog p { margin: 12px 0 0; } dialog ul { margin: 4px 0 0; padding-left: 22px; 
 #found button { display: flex; justify-content: space-between; gap: 16px; width: 100%; margin-top: 8px; padding: 11px 16px; }
 #found small { font: 500 14px var(--text); }
 .choices { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
-#sharing h3 { font-size: 16px; font-weight: 600; margin: 18px 0 0; } #sharing h3 + p { margin-top: 4px; }
+#sharing h3, #aiApps h3 { font-size: 16px; font-weight: 600; margin: 18px 0 0; } #sharing h3 + p, #aiApps h3 + p { margin-top: 4px; }
 .code { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 10px; }
 .code svg { width: 168px; background: #fff; border-radius: 8px; } .code b { font: 400 26px var(--dial); letter-spacing: .04em; }
 input[type=text] { width: 100%; font: 400 19px var(--dial); padding: 7px 10px; color: var(--ink); background: transparent; border: 1.5px solid var(--soft); border-radius: 9px; }
-#viewLink { font-size: 15px; font-family: var(--text); flex: 1 1 200px; width: auto; min-width: 0; }
-#devices { list-style: none; padding: 0; } #devices li { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; }
-#devices button { padding: 4px 12px; font-size: 14px; }
+#viewLink, #aiAddress, #aiRename { font-size: 15px; font-family: var(--text); flex: 1 1 200px; width: auto; min-width: 0; }
+#devices, #aiList, #aiBrowsers { list-style: none; padding: 0; } :is(#devices, #aiList, #aiBrowsers) li { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; }
+:is(#devices, #aiList, #aiBrowsers) button { padding: 4px 12px; font-size: 14px; }
 select, textarea { width: 100%; font: 500 16px/1.4 var(--text); padding: 7px 10px; color: var(--ink); background: var(--enamel); border: 1.5px solid var(--soft); border-radius: 9px; } textarea { resize: vertical; }
 #cooking { width: min(620px, calc(100vw - 32px)); } #cooking h3 { font-size: 16px; font-weight: 600; margin: 22px 0 0; } #cooking input[type=text] { font: 500 16px/1.4 var(--text); }
 .pick { display: flex; gap: 12px; align-items: center; margin-top: 12px; } .pick select { flex: 1; min-width: 0; }
@@ -144,7 +144,7 @@ table { border-collapse: collapse; font-variant-numeric: tabular-nums; } th, td 
 </head>
 <body>
 <main>
-  <header><h1 id="name">Thermometer</h1><div><span class="quiet" id="info"></span><span class="quiet" id="radio">Bluetooth: off</span><button type="button" class="plain" id="setups" hidden>Setups and cooks</button><button type="button" class="plain" id="alerts" hidden>Get alerts here</button><button type="button" class="plain" id="share" hidden>Share this cook</button><button type="button" class="plain" id="disconnect" hidden>Disconnect</button></div></header>
+  <header><h1 id="name">Thermometer</h1><div><span class="quiet" id="info"></span><span class="quiet" id="radio">Bluetooth: off</span><button type="button" class="plain" id="setups" hidden>Setups and cooks</button><button type="button" class="plain" id="alerts" hidden>Get alerts here</button><button type="button" class="plain" id="share" hidden>Share this cook</button><button type="button" class="plain" id="ai" hidden>AI apps: off</button><button type="button" class="plain" id="disconnect" hidden>Disconnect</button></div></header>
   <div id="banner" role="status" hidden><span></span><button type="button" id="bannerSnooze">Snooze alarm</button><button type="button" id="connect" hidden>Connect thermometer</button><button type="button" id="different" hidden>Use a different one</button><button type="button" id="join" hidden>Join a shared cook</button><button type="button" id="tryDemo" hidden>Play the demo</button><button type="button" id="replay" hidden>Play again</button></div>
   <section class="probes" id="probes"></section>
   <section class="flat" id="chart">
@@ -204,6 +204,38 @@ table { border-collapse: collapse; font-variant-numeric: tabular-nums; } th, td 
   </div>
   <p role="status" id="sharingSay"></p>
   <div class="choices"><button type="button" id="startSharing">Start sharing</button><button type="button" id="stopSharing" hidden>Stop sharing</button><button type="button" class="plain" id="closeSharing">Not now</button></div>
+</dialog>
+<dialog id="aiApps" aria-labelledby="aiTitle">
+  <h2 id="aiTitle">Let AI apps read this thermometer</h2>
+  <div id="beforeAi">
+    <p id="aiWhy"></p>
+    <p>While this is on and the thermometer is connected, <span id="aiFrom">this page sends to its server</span>:</p>
+    <ul><li>Temperatures, including the last 12 hours</li><li>Alarms, units and beeper setting</li><li>The thermometer’s model and battery level</li><li>The name you give it below</li></ul>
+    <p>AI apps can read these and light up the thermometer’s screen. <span id="aiMac" hidden>They can also ask this Mac to connect to a thermometer nearby, and are told the names of those in range. </span>They can change alarms only if <span id="aiWhose">you allow it later</span>, and can’t change other settings. What an app reads goes to the company behind it.</p>
+    <p>The readings are deleted when you turn this off. If this <span id="aiThing">browser</span> goes quiet for two hours, apps can’t read them any more, and they’re deleted within about three days.</p>
+    <p><label for="aiName">Name for this thermometer</label></p>
+    <input type="text" id="aiName" maxlength="40" value="Kitchen" autocomplete="off">
+  </div>
+  <div id="whileAi" hidden>
+    <p id="aiNow"></p>
+    <div id="aiOwner">
+      <h3>Add an AI app</h3>
+      <p class="quiet">In the app, add a custom connector with this address. When it asks for a code, get one here.</p>
+      <div class="code"><input type="text" id="aiAddress" readonly aria-label="Address for AI apps"><button type="button" class="plain" id="aiCopy">Copy address</button></div>
+      <div class="code"><b id="aiCode" hidden></b><button type="button" class="plain" id="aiNewCode">Get a code</button></div>
+      <p class="quiet" id="aiCodeSay"></p>
+    </div>
+    <h3>Apps you’ve allowed</h3>
+    <ul id="aiList"></ul>
+    <label class="check"><input type="checkbox" id="aiControl"> Let AI apps change alarms</label>
+    <p class="quiet" id="aiControlSay"></p>
+    <div id="aiOthers"><h3>Others that send readings</h3><ul id="aiBrowsers"></ul></div>
+    <h3>Name for this thermometer</h3>
+    <div class="code"><input type="text" id="aiRename" maxlength="40" autocomplete="off" aria-label="Name for this thermometer"><button type="button" class="plain" id="aiSaveName">Save name</button></div>
+    <p class="quiet" id="aiKeep"></p>
+  </div>
+  <p role="status" id="aiSay"></p>
+  <div class="choices"><button type="button" id="aiOn">Turn on</button><button type="button" id="aiOff" hidden>Turn off</button><button type="button" class="plain" id="aiClose">Not now</button></div>
 </dialog>
 <dialog id="cooking" aria-labelledby="cookingTitle">
   <h2 id="cookingTitle">Setups and cooks</h2>
@@ -336,6 +368,7 @@ const direct = (() => {  // keep in step with thermo.swift, which documents the 
       readings.push([reading.time, ...reading.probes]); if (readings.length > 30000) readings.splice(0, 5000);  // about 12 hours
       shelf.reading(readings.at(-1));
       sendCook(cook?.devices.length ? 2000 : 5000);  // every second reading while someone may be watching; from here because browsers slow a hidden page's timers, but not this
+      sendHome();
     } else if (waiting && waiting.cmd === b[0] && waiting.start.every((x, i) => d[i] === x)) waiting.done(d);
   }
   // Send a command and wait for the thermometer's own reply, which must begin with the first `echo` bytes sent.
@@ -396,7 +429,7 @@ const direct = (() => {  // keep in step with thermo.swift, which documents the 
     await request(cmd, [value]); await refresh();
     if (status[i] !== value) throw Error("The thermometer didn't keep the setting");
   }
-  async function setAlarm({probe, mode, high, low}) {
+  async function setAlarm({probe, mode, high, low, by}) {
     const temp = v => { if (!(v >= 0 && v <= 300)) throw Error('Alarm temperatures must be between 0 and 300 °C (32 and 572 °F)'); return encode(v); };
     const ch = channel(probe);
     let temps;
@@ -406,12 +439,13 @@ const direct = (() => {  // keep in step with thermo.swift, which documents the 
     const want = [ch, MODES[mode], ...temps];
     await request(SET_ALARM, want, 1); await refresh();
     if (hex(alarms[probe]) !== hex(want)) throw Error("The thermometer didn't keep the alarm");
+    store.set('aiAlarms', {...store.get('aiAlarms'), [probe]: by ? {by, raw: hex(want)} : undefined});  // for as long as the alarm stays as the app set it
   }
   const connection = () => choosing ? 'choosing' : ready ? 'connected' : device ? (hadContact ? 'lost' : 'connecting') : blocked ? 'blocked' : 'off';
   const state = async () => ({connection: connection(), problem, name: device?.name || '', firmware, reading: reading && dated({reading: {...reading, age: Date.now() / 1000 - reading.time}}, Date.now()).reading, id: device?.id || '', ...(ready && {
     units: status[0] === ON ? 'C' : 'F', beeper: status[1] === ON,
-    alarms: [1, 2].map(p => { const a = alarms[p], mode = Object.keys(MODES).find(m => MODES[m] === a[1]) || 'other';
-      return {probe: p, mode, high: decode(a[2], a[3]), low: mode === 'range' ? decode(a[4], a[5]) : null, raw: hex(a.slice(1))}; }),
+    alarms: [1, 2].map(p => { const a = alarms[p], ai = store.get('aiAlarms')?.[p], mode = Object.keys(MODES).find(m => MODES[m] === a[1]) || 'other';
+      return {probe: p, mode, high: decode(a[2], a[3]), low: mode === 'range' ? decode(a[4], a[5]) : null, raw: hex(a.slice(1)), by: ai?.raw === hex(a) ? ai.by : null}; }),
   })});
   return {
     state, disconnect,
@@ -443,14 +477,15 @@ const direct = (() => {  // keep in step with thermo.swift, which documents the 
 })();
 
 // ---- Sharing a cook. share.mjs is the other end, and decides what each device may do. ----
-const store = {  // `sharing` is the key to the cook this browser shares, `joined` to one it joined
+const store = {  // `sharing` is the key to the cook this browser shares, `joined` to one it joined, `home` to the home whose AI apps read this thermometer
   get(name) { try { return JSON.parse(localStorage.getItem(name)); } catch { return null; } },
   set(name, value) { try { if (value) localStorage.setItem(name, JSON.stringify(value)); else localStorage.removeItem(name); } catch {} },
 };
-async function ask(what, me, more = {}) {
+const ask = (what, me, more) => callSite('/api/share', 'Sharing', what, me, more), askHome = (what, more) => callSite('/api/home', 'The service for AI apps', what, home?.me, more);
+async function callSite(at, service, what, me, more = {}) {
   let r, o;
-  try { r = await fetch('/api/share', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({do: what, me, ...more}), signal: AbortSignal.timeout(15000)}); o = await r.json(); }
-  catch { throw Error('Sharing can’t be reached. Check the internet connection'); }
+  try { r = await fetch(at, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({do: what, me, ...more}), signal: AbortSignal.timeout(15000)}); o = await r.json(); }
+  catch { throw Error(`${service} can’t be reached. Check the internet connection`); }
   if (!r.ok) throw Object.assign(Error(o.error), {over: r.status === 410});
   return o;
 }
@@ -498,6 +533,7 @@ async function pickLink() {
   const code = globalThis.location?.hash.slice(1);
   if (code) {
     window.history.replaceState(null, '', '/');  // so that the code isn't bookmarked or passed on by accident
+    if (code.startsWith('ai-')) { openAiLink(code.slice(3)); if (store.get('sharing')) await resumeSharing(); return direct; }
     try { await joinCook(code); return shared; } catch (e) { notice = e.message; }
   }
   if (store.get('sharing')) { await resumeSharing(); return direct; }
@@ -527,7 +563,9 @@ async function onlyTab() {  // two tabs sending one cook would contradict each o
 let mayShare;
 const canShare = async () => mayShare ||= await onlyTab();
 async function resumeSharing() { if (await canShare()) cook = {...store.get('sharing'), devices: []}; }
-function forgetCook() { cook = null; answers = {}; sentTo = 0; store.set('sharing', null); awake?.release().catch(() => {}); awake = null; }
+function stayAwake() { if (!awake && !document.hidden) navigator.wakeLock?.request('screen').then(l => { awake = l; l.onrelease = () => { awake = null; }; }, () => {}); }
+function letSleep() { awake?.release().catch(() => {}); awake = null; }
+function forgetCook() { cook = null; answers = {}; sentTo = 0; store.set('sharing', null); letSleep(); }
 async function sendCook(gap = 5000) {  // `gap` is the least time since the last one, in milliseconds
   if (S.connection === 'connected' && link === direct) connectedHere = true;
   if (!cook || sending || Date.now() - sentAt < gap) return;
@@ -535,7 +573,7 @@ async function sendCook(gap = 5000) {  // `gap` is the least time since the last
   const mine = cook, told = {...answers};
   let again = false;
   try {
-    if (!awake && !document.hidden) navigator.wakeLock?.request('screen').then(l => { awake = l; l.onrelease = () => { awake = null; }; }, () => {});
+    stayAwake();
     const state = await direct.state(), readings = [];
     connectedHere ||= state.connection === 'connected';
     if (!connectedHere) state.connection = 'lost';  // this page was reloaded, which drops the thermometer
@@ -559,6 +597,73 @@ async function sendCook(gap = 5000) {  // `gap` is the least time since the last
     if (e.over) { forgetCook(); $('sharingSay').textContent = 'Sharing ended, and what was shared is deleted.'; } else mine.problem = e.message;
   } finally { sending = false; drawSharing(); }
   if (again) sendCook(0);
+}
+
+// AI apps read this thermometer through a home, which home.mjs keeps. What can come back is
+// a request to light the screen or, if the owner allows it, to set or snooze an alarm. On the Mac, the Mac app does all this (home.swift).
+let homeSite = globalThis.location?.origin ?? 'http://localhost';  // where AI apps go. The Mac's page learns it from the Mac app, which also keeps `home`
+let home = store.get('home'), homeBusy = false, homeAt = 0, homeTo = 0, homeTold, homeProblem = '', aiLink = null, aiCode = null, did;  // did: the last request from an AI app, and what went wrong if anything; aiLink: {code, by} from an AI app's link, until answered; aiCode: the sign-in code on show
+function keepHome(o) {
+  if (link !== local) { home = {...home, ...o}; return store.set('home', home); }
+  homeSite = o.site; homeTold = o.told; homeProblem = o.problem ?? ''; home = o.role ? o : null;
+}
+function forgetHome(why) { home = aiCode = null; homeTo = 0; homeTold = undefined; homeProblem = ''; if (link !== local) store.set('home', null); $('aiSay').textContent = why; if (!cook) letSleep(); }
+async function sendHome(gap) {
+  if (link === local) {  // the Mac app does the sending
+    if (homeBusy || Date.now() - homeAt < (gap ?? ($('aiApps').open ? 3000 : 60000))) return;
+    homeBusy = true; homeAt = Date.now();
+    try { keepHome(await askHome('list')); } catch (e) { if (e.over) home = null; else homeProblem = e.message; } finally { homeBusy = false; drawAi(); }
+    return;
+  }
+  const c = link === direct ? S.connection : homeTold;
+  gap ??= c !== homeTold ? 1000 : $('aiApps').open ? 5000 : !connectedHere ? 600000 : c === 'connected' ? 10000 : 60000;
+  if (!home || homeBusy || Date.now() - homeAt < gap) return;
+  homeBusy = true; homeAt = Date.now();
+  const mine = home.me;
+  let again = false;
+  try {
+    const state = await direct.state(), readings = [];
+    connectedHere ||= state.connection === 'connected';
+    let o;
+    if (!connectedHere) o = await askHome('list');  // nothing to send since this page was opened, and the last reading sent stays as it is
+    else {
+      if (!await canShare()) throw Error('Another tab of this page is sending. Close it to send from this one');
+      if (state.connection === 'connected') stayAwake(); else if (!cook) letSleep();
+      const from = Math.max(homeTo, Date.now() / 1000 - 43200);
+      for (const r of await direct.history(from)) if (readings.length < 1000 && r[0] - (readings.at(-1)?.[0] ?? homeTo) >= 29) readings.push(r);
+      o = await askHome('push', {state, readings, did});
+      const {ask} = o;
+      if (home?.me.id === mine.id && ask && ask.id !== did?.id) {
+        changes++;
+        did = {id: ask.id, error: ''};
+        try { if (!['backlight', 'alarm', 'snooze'].includes(ask.path)) throw Error('This page can’t do that'); const s = await direct.post(ask.path, ask.body); if (link === direct) S = s; } catch (e) { did.error = e.message; }
+        changes++; again = true;
+      }
+      delete o.ask;
+    }
+    if (home?.me.id !== mine.id) return;
+    if (readings.length) homeTo = readings.at(-1)[0];
+    again ||= readings.length === 1000;
+    homeTold = state.connection; homeProblem = ''; keepHome(o);
+  } catch (e) {
+    if (home?.me.id !== mine.id) return;
+    if (e.over) forgetHome('AI apps are off for this browser. They were turned off, or this browser was removed.'); else homeProblem = e.message;
+  } finally { homeBusy = false; drawAi(); }
+  if (again) sendHome(0);
+}
+async function openAiLink(code) {
+  aiLink = null; $('aiSay').textContent = 'Checking the link…'; $('aiApps').showModal(); drawAi();
+  try {
+    const {by, already} = await askHome('join', {code, peek: true});
+    $('aiSay').textContent = '';
+    if (already) $('aiSay').textContent = `${by} can already read this browser’s thermometer.`;
+    else {
+      if (home) { homeAt = 0; await sendHome(0); }  // it may have been turned off elsewhere
+      if (home) $('aiSay').textContent = `This browser already sends to other AI apps. To use ${by}’s link instead, ${home.role === 'owner' ? 'turn that off' : 'stop sending'} first, then open the link again.`;
+      else { aiLink = {code, by}; $('aiSay').textContent = navigator.bluetooth ? '' : 'This browser can’t use Bluetooth. Open the link in Chrome or Edge on a computer or Android phone.'; }
+    }
+  } catch (e) { $('aiSay').textContent = `This link can’t be used. ${e.message}. Ask the AI app for a new link.`; }
+  drawAi();
 }
 
 // A QR code of up to 106 bytes: versions 1 to 5, lowest error correction, one block, mask 0. Returns rows of dark squares.
@@ -979,7 +1084,7 @@ async function act(path, body = {}) {
   changes++;
   try { S = await (link === direct ? direct.disconnect() : local.post(path, body)); }
   catch (e) { S = {...S, problem: e.message}; }
-  if (link === direct) sendCook(0);
+  if (link === direct) { sendCook(0); sendHome(); }
   changes++; draw();
 }
 
@@ -1105,6 +1210,73 @@ function drawSharing() {
     return el('li', {}, `${d.name}, ${d.role === 'owner' ? 'can change settings' : 'watching'}${d.alerts ? ', gets alerts' : ''}, joined ${clock(d.joined)}`, remove);
   }) : [el('li', {className: 'quiet', textContent: 'Nobody yet.'})]);
 }
+$('ai').onclick = () => { $('aiSay').textContent = ''; $('aiApps').showModal(); drawAi(); sendHome(0); };
+$('aiClose').onclick = () => $('aiApps').close();
+$('aiApps').onclose = () => { aiLink = null; drawAi(); };
+const aiStep = (button, job) => async () => {
+  $(button).disabled = true; $('aiSay').textContent = '';
+  try { await job(); } catch (e) { if (e.over) forgetHome('AI apps are off for this browser.'); else $('aiSay').textContent = e.message + '.'; } finally { $(button).disabled = false; drawAi(); }
+};
+$('aiOn').onclick = aiStep('aiOn', async () => {
+  const from = aiLink, name = $('aiName').value;
+  const o = from ? await askHome('join', {code: from.code, name}) : await askHome('start', {name});
+  aiLink = null; homeTo = 0; homeTold = undefined; homeProblem = ''; keepHome(o); $('aiRename').value = home.name;
+  if (from && !connectedHere) { $('aiApps').close(); $('panel').showModal(); }  // next, the thermometer
+  sendHome(0);
+});
+$('aiOff').onclick = aiStep('aiOff', async () => {
+  const {role} = home;
+  while (homeBusy) await new Promise(r => setTimeout(r, 100));
+  if (!home) return;
+  homeBusy = true;  // so that nothing is sent after it's deleted
+  try { await askHome(role === 'owner' ? 'stop' : 'leave'); } finally { homeBusy = false; }
+  forgetHome(role === 'owner' ? 'AI apps are off, every app is signed out, and the readings sent are deleted.' : 'This browser stopped sending, and the readings it sent are deleted.');
+});
+$('aiNewCode').onclick = aiStep('aiNewCode', async () => { const {code, seconds} = await askHome('pair'); aiCode = {code, until: Date.now() + seconds * 1000, apps: home.apps?.length ?? 0}; });
+$('aiControl').onchange = aiStep('aiControl', async () => { const on = $('aiControl').checked; keepHome(await askHome('control', {on})); $('aiSay').textContent = on ? 'AI apps can now change alarms.' : 'AI apps can’t change alarms now. Alarms they set stay set.'; });
+$('aiSaveName').onclick = aiStep('aiSaveName', async () => { keepHome(await askHome('rename', {name: $('aiRename').value})); $('aiRename').value = home.name; $('aiSay').textContent = 'Name saved.'; });
+$('aiCopy').onclick = async () => {
+  try { await navigator.clipboard.writeText($('aiAddress').value); $('aiSay').textContent = 'Address copied.'; }
+  catch { $('aiAddress').select(); $('aiSay').textContent = 'Press Command-C or Ctrl-C to copy the address.'; }
+};
+function drawAi() {
+  const on = !!home, apps = home?.apps ?? [], owner = home?.role === 'owner', others = home?.browsers?.filter(b => !b.here) ?? [];
+  const mac = link === local, host = homeSite.split('//')[1];
+  $('ai').hidden = !mac && (link !== direct || !(on || navigator.bluetooth));
+  $('ai').textContent = !on ? 'AI apps: off' : homeProblem ? 'AI apps: interrupted' : apps.length ? `AI apps: ${apps.length}` : 'AI apps: on';
+  if (!$('aiApps').open) return;
+  $('aiTitle').textContent = on ? 'AI apps' : aiLink ? `Let ${aiLink.by} read this thermometer?` : 'Let AI apps read this thermometer';
+  $('aiWhy').textContent = aiLink ? `You opened a link from ${aiLink.by}. Allow this only if you asked it for one.` : 'Ask an AI app such as Claude or Muse how your cook is going, from anywhere.';
+  $('aiMac').hidden = !mac; $('aiFrom').textContent = mac ? `this Mac sends to ${host}` : 'this page sends to its server'; $('aiThing').textContent = mac ? 'Mac' : 'browser';
+  $('aiKeep').textContent = mac ? 'Keep the Mac awake and near the thermometer, with ThermoScan running. This page can be closed.' : 'Keep this device awake and near the thermometer, with this page open.';
+  $('aiWhose').textContent = aiLink ? 'whoever turned on AI apps for this app allows it' : 'you allow it later';
+  $('beforeAi').hidden = $('aiOn').hidden = on; $('whileAi').hidden = $('aiOff').hidden = !on;
+  $('aiOn').textContent = aiLink ? 'Allow' : 'Turn on'; $('aiOff').textContent = owner ? 'Turn off' : 'Stop sending'; $('aiClose').textContent = on ? 'Close' : 'Not now';
+  if (!on) return;
+  const code = aiCode?.until > Date.now() && apps.length <= aiCode.apps ? aiCode : null;  // a new app means that it was used
+  $('aiNow').textContent = homeProblem ? homeProblem + '. Trying again.' : `${home.name ?? 'This thermometer'}: ${homeTold === 'connected' ? 'readings are being sent.' : 'no readings are being sent. Connect the thermometer to start.'}`;
+  $('aiControl').checked = !!home.control; $('aiControl').disabled = !owner;
+  $('aiControlSay').textContent = owner ? 'They can set, turn off and snooze alarms. The probe shows which app set its alarm.' : 'Only the browser that turned on AI apps can change this.';
+  $('aiOwner').hidden = !owner; $('aiOthers').hidden = !others.length;
+  $('aiAddress').value = homeSite + '/api/mcp';
+  $('aiCode').hidden = !code; if (code) $('aiCode').textContent = code.code.slice(0, 4) + '-' + code.code.slice(4);
+  $('aiNewCode').textContent = code ? 'New code' : 'Get a code';
+  $('aiCodeSay').textContent = code ? `It works once, until ${clock(code.until / 1000)}. Type it only on the sign-in page at ${host}.` : '';
+  if ($('aiRename').shown !== home.name) $('aiRename').value = $('aiRename').shown = home.name ?? '';
+  const key = JSON.stringify([owner, apps, others]);
+  if (key === $('aiList').shown) return;
+  $('aiList').shown = key;
+  const row = (words, what) => {
+    const remove = el('button', {type: 'button', className: 'plain', textContent: 'Remove', onclick: async () => {
+      remove.disabled = true;
+      try { keepHome(await askHome('remove', what)); $('aiSay').textContent = 'Removed.'; } catch (e) { remove.disabled = false; $('aiSay').textContent = e.message + '.'; }
+      drawAi();
+    }});
+    return el('li', {}, words, ...owner ? [remove] : []);
+  };
+  $('aiList').replaceChildren(...apps.length ? apps.map(a => row(`${a.name}, allowed ${new Date(a.joined * 1000).toLocaleDateString()}, last used ${new Date(a.used * 1000).toLocaleString([], {dateStyle: 'short', timeStyle: 'short'})}`, {app: a.id})) : [el('li', {className: 'quiet', textContent: 'None yet.'})]);
+  $('aiBrowsers').replaceChildren(...others.map(b => row(`${b.name}, on ${b.on}`, {browser: b.id})));
+}
 $('join').onclick = () => { $('joinSay').textContent = ''; $('joining').showModal(); };
 $('joinClose').onclick = () => $('joining').close();
 $('joinForm').onsubmit = async e => {
@@ -1185,7 +1357,7 @@ function ready([soon, late]) {  // rounded outwards, and more coarsely further a
   return `Ready ${clock(Math.floor((now + soon) / step) * step)} to ${clock(Math.ceil((now + late) / step) * step)}`;
 }
 function draw() {
-  drawBluetooth(); drawSharing(); drawSetups();
+  drawBluetooth(); drawSharing(); drawAi(); drawSetups();
   const c = S.connection, ok = c === 'connected', r = S.reading, old = age() > OLD, ringing = ok && r && !old && r.ringing.length > 0;
   const last = r && c !== 'off' && c !== 'choosing';  // out of contact, the last reading stays, with its age
   const now = recording(), playing = link === demo;
@@ -1310,6 +1482,7 @@ async function poll() {
     if (before === changes && !(age() <= OLD && (link === shared || away()))) S = {...S, connection: link === shared ? 'lost' : undefined, problem: link === shared ? e.message : unreachable()};
   }
   if (link === direct) sendCook();
+  if (link === direct || link === local) sendHome();
   draw(); plot();
 }
 // ---- Comparing two cooks, lined up from when each started ----
@@ -1431,7 +1604,12 @@ addEventListener('resize', () => { plot(); drawCompared(); });
 let hurry, wake;
 addEventListener('visibilitychange', () => { drawAge(); if (!document.hidden && link === shared) { shared.restart(); hurry = true; wake?.(); } });
 setInterval(drawAge, 1000);
-addEventListener('hashchange', () => { if (!cook) location.reload(); });  // a link to a shared cook, opened in this tab
+addEventListener('hashchange', () => {  // a link opened in this tab
+  const code = location.hash.slice(1);
+  if (link === direct && code.startsWith('ai-')) { window.history.replaceState(null, '', '/'); openAiLink(code.slice(3)); }  // no reload, which would drop the thermometer
+  else if (code && !cook) location.reload();
+});
+addEventListener('storage', e => { if (e.key === 'home') { const was = home?.me.id; home = store.get('home'); if (home?.me.id !== was) { homeTo = homeAt = 0; homeTold = undefined; } drawAi(); } });  // turned on or off in another tab
 draw();
 pickLink().then(async l => { link = l; if (l !== local) shelf.load().catch(() => {}); if (l !== direct) setupAlerts().catch(() => {}); for (;;) { hurry = false; if (link !== shared || !document.hidden) await poll(); if (!hurry) await new Promise(r => { wake = r; setTimeout(r, 1500); }); } });
 </script>

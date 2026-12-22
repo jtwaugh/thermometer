@@ -149,7 +149,7 @@ It leaves room for accounts:
 
 **Done when** you can cook from version 2 of a setup, quit the Mac app, reopen it and find both the version and the cook. The cook exports to a CSV that opens in a spreadsheet, and a recorded cook with a stall gives an estimate before the stall and none during it.
 
-### 6. Public demo
+### 6. Hosted app
 
 - The hosted page needs no account. It can replay a sample cook, always labelled "Demo", in any browser.
 - Setups and cooks can be saved in the browser and stay there.
@@ -169,10 +169,15 @@ It leaves room for accounts:
 
 ### 8. MCP from anywhere
 
-- One public address serves MCP only, never the dashboard. It requires a sign-in and is off until you turn it on.
-- It is read-only. Changing alarms from outside the Mac is a second switch, also off by default.
+- The hosted site answers AI apps at one address, `/api/mcp`. It requires a sign-in and is off until you turn it on.
+- A home joins the browsers that send readings to the AI apps that may read them. It needs no account, and lasts until its owner turns it off or 180 days pass without use.
+- You find the thermometer by text: the app lists the thermometers by name, or gives you a link that connects one from a browser. In a browser, the click that opens Bluetooth stays yours. The Mac app can find and connect a thermometer when an AI app asks, but only the one you chose before or one you name.
+- The Mac app sends to a home by calling the website. Nothing can connect to the Mac.
+- The browser or Mac app that made the home can add and remove apps. One that only opened an app's link can send readings and nothing else.
+- An AI app can read, and light up the thermometer's screen. Changing alarms from outside is a second switch, also off by default.
+- Build it in four parts: a test of the sign-in, homes with a browser tab, the Mac app sending to a home, then the switch for alarms and a page to revoke access.
 
-**Done when** an AI app on a phone reads the temperatures but can't change an alarm, and a request without sign-in is refused.
+**Done when** an AI app on a phone reads the temperatures and lights up the screen but can't change an alarm, and a request without sign-in is refused.
 
 ## Later: a light cloud
 

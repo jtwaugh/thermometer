@@ -4,7 +4,7 @@ A dashboard for the ThermoPro TP920 Bluetooth meat thermometer: live temperature
 
 ## In the browser
 
-Open <https://thermometer.jtwaugh.com> in Chrome or Edge on a computer or Android phone, click **Connect thermometer** and pick the TP920. Your browser lets the page reach only the thermometer you pick. The page talks to the thermometer directly over Web Bluetooth. Readings stay in the browser unless you share the cook. Safari, Firefox and iPhone browsers don't support Web Bluetooth. Brave turns it off by default: enable `brave://flags/#brave-web-bluetooth-api` and relaunch.
+Open <https://thermometer.jtwaugh.com> in Chrome or Edge on a computer or Android phone, click **Connect thermometer** and pick the TP920. Your browser lets the page reach only the thermometer you pick. The page talks to the thermometer directly over Web Bluetooth. Readings stay in the browser unless you share the cook or let AI apps read them. Safari, Firefox and iPhone browsers don't support Web Bluetooth. Brave turns it off by default: enable `brave://flags/#brave-web-bluetooth-api` and relaunch.
 
 ### Share a cook
 
@@ -16,16 +16,42 @@ Click **Share this cook** to follow it from your phone or let friends watch. It 
 
 While you share, the readings, alarms and settings go through this site's server. Stopping deletes them. If the computer goes quiet for two hours, nobody can open the cook any more, and it's deleted within about three days.
 
-### Set up sharing on your own copy
+### Ask an AI app about it
 
-Sharing runs on Vercel and keeps its files in a [Cloudflare R2](https://developers.cloudflare.com/r2/) bucket. Until it's set up, the rest of the page works and sharing says it isn't set up.
+An AI app such as Muse can read the thermometer from anywhere, as long as it can add a custom connector (a remote MCP server).
+
+1. In the app, add a connector with the address `https://thermometer.jtwaugh.com/api/mcp`, and sign in when it asks. The first time, click **Turn on and allow**.
+2. Ask it, for example, "Look for my kitchen thermometer." If nothing is connected yet, it gives you a link. Open the link in Chrome or Edge near the thermometer, click **Allow**, then connect the thermometer. You have to do this part yourself, because a browser only opens Bluetooth from a click.
+3. Ask "How hot is probe 1?" or "How has it changed in the last hour?"
+
+You can also start on the page: click **AI apps**, name the thermometer and turn it on. To add an app that signs in from another browser or device, click **Get a code** there and type the code on the sign-in page.
+
+- AI apps can read temperatures, up to 12 hours of history, alarms, battery level, and the thermometer's name and model. They can also light up its screen, which takes up to about 15 seconds. They can set, turn off and snooze alarms only if you turn on **Let AI apps change alarms** under **AI apps**. They can't change anything else. Every answer says how old the reading is.
+- It's off until you turn it on. While it's on and the thermometer is connected, that browser sends readings to this site's server. What an app reads goes to the company behind it.
+- The computer must stay awake, near the thermometer, with the page open. With the [Mac app](#on-a-mac-without-chrome), no page has to be open.
+- **AI apps** lists every app and browser you allowed. **Remove** stops one at once. **Turn off** signs out every app and deletes the readings.
+- If a browser goes quiet for two hours, apps can't read its readings any more, and they're deleted within about three days. After 180 days without use, everything is signed out.
+
+The browser where you first turned it on is the only one that can add or remove apps. If you clear that browser's data, you can no longer turn the old setup off from it, so turn it off first.
+
+#### Let an AI app connect the thermometer by itself
+
+A browser needs your click to use Bluetooth, but the Mac app doesn't. Turn on **AI apps** once on the Mac app's page and add the AI app there. After that, "Look for my kitchen thermometer" works with text alone, for as long as ThermoScan is running on that Mac.
+
+- It connects to the thermometer you chose on the Mac before. If you haven't chosen one, it tells the AI app which thermometers are in range, and connects to the one you name. It never picks for you, because the only one in range could be a neighbor's.
+- It won't switch away from a thermometer that is connected, or while a cook is being recorded.
+- The Mac calls the website, and nothing can connect to the Mac. The permission to change alarms is checked on the Mac too, so turning it off there works even if the website can't be reached.
+
+### Set up sharing and AI apps on your own copy
+
+Both run on Vercel and keep their files in a [Cloudflare R2](https://developers.cloudflare.com/r2/) bucket. Until it's set up, the rest of the page works, and these two say they aren't set up.
 
 1. In Cloudflare, create a private R2 bucket.
-2. In the bucket's **Settings**, under **Object Lifecycle Rules**, add a rule that deletes objects starting with `temp/` after 2 days. Don't apply it to the whole bucket: the file `push-key` must stay, or everyone's alerts stop.
+2. In the bucket's **Settings**, under **Object Lifecycle Rules**, add a rule that deletes objects starting with `temp/` after 2 days. Don't apply it to the whole bucket: the file `push-key` must stay, or everyone's alerts stop, and so must the files under `home/`, or every AI app is signed out.
 3. On the R2 overview page, choose **Manage** next to **API Tokens** and create a token with **Object Read and Write**, for this bucket only. Copy both keys, because the secret one is shown once.
 4. In the Vercel project, add the environment variables `R2_ACCOUNT_ID`, `R2_BUCKET`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`, then deploy again.
 
-R2's free allowance of a million writes a month covers about 750 hours of sharing with someone following, and 1,400 without.
+R2's free allowance of a million writes a month covers about 750 hours of sharing with someone following, and 1,400 without. A thermometer that AI apps can read adds about 360 writes an hour while it's connected, and the Mac app about 240 an hour while it isn't, because it keeps asking whether an AI app wants something.
 
 ## On a Mac, without Chrome
 
@@ -62,7 +88,7 @@ The hosted version also has a demo, which needs no thermometer or account and wo
 
 Both versions estimate when a probe will reach its target. The estimate follows the recent trend, so it can't foresee a stall. During one it says "No estimate yet". Alerts don't depend on it.
 
-### Claude and other AI apps
+### Claude and other AI apps on this Mac
 
 An AI app on the same Mac can read the thermometer and set its alarms through MCP, the standard way to give AI apps tools. For Claude Code, run this once in this folder, after `./dashboard.sh` has built the app:
 
@@ -81,7 +107,7 @@ Then start the dashboard, connect the thermometer, and ask, for example, "How ho
 - It can read temperatures, history, setups and cooks, set or turn off an alarm, snooze, and light up the thermometer's screen. It can't connect, disconnect or change anything else.
 - Every answer says how old the latest reading is, and warns when that is over 30 seconds.
 - The dashboard names the AI app on any probe whose alarm it set or turned off, until that alarm changes again.
-- It works only while the dashboard is running, and nothing outside this Mac can reach it. What the AI app reads goes to that app's own service, as with anything else you ask it.
+- It works only while the dashboard is running, and nothing outside this Mac can reach it. The hosted page has [its own way in](#ask-an-ai-app-about-it) for AI apps elsewhere. What the AI app reads goes to that app's own service, as with anything else you ask it.
 
 ## Alerts on your phone, from the Mac app
 
@@ -105,7 +131,7 @@ To run them alone:
 ```bash
 node check_page.mjs                               # the page, against a stand-in thermometer
 node check_share.mjs                              # the sharing service
-node check_mcp.mjs                                # signing AI apps in over the internet
+node check_mcp.mjs                                # homes, sign-in and reading by AI apps over the internet
 ThermoScan.app/Contents/MacOS/scan check          # the Mac app, as last built
 ```
 
@@ -124,7 +150,7 @@ They are the only tests of the Mac's real Bluetooth. Nothing tests the browser's
 
 `share.mjs` is the sharing service: who may do what, and when to alert. `api/share.mjs` runs it on Vercel with R2, and `web.mjs` runs it on your computer for `./dashboard.sh web`. `web/` holds what a phone needs for alerts, and the starter file of setups.
 
-`mcp.mjs` is a test of MCP over the internet, to learn whether an AI app such as Muse can sign in and stay signed in. Its one tool returns a made-up reading, and it can't reach a real thermometer. `api/mcp.mjs` runs it on Vercel at `/api/mcp`, and `web.mjs` runs it on your computer. Ask the app to read the test thermometer again after an hour or a day: the answer says how long it has been signed in and how often it renewed. The Vercel logs show each step it took. Its passes can't be taken back one by one, so real readings need stored ones first.
+`home.swift` sends the Mac app's readings to a home and does what its AI apps ask. `home.mjs` keeps homes: which browsers send readings, and which AI apps may read them. `mcp.mjs` signs AI apps in and answers them at `/api/mcp`. Each request looks the app up in its home, so removing one works at once. `api/home.mjs` and `api/mcp.mjs` run these on Vercel, `r2.mjs` stores the files for everything in `api/`, and `web.mjs` runs it all on your computer, with the files in memory.
 
 Two things that are easy to get wrong:
 
