@@ -5,7 +5,7 @@ import {makeShare, memoryStore} from './share.mjs';
 
 const read = name => readFileSync(new URL(name, import.meta.url));
 const headers = Object.fromEntries(JSON.parse(read('vercel.json')).headers[0].headers.map(h => [h.key, h.value]));  // as strict as the real one
-const files = {'/': ['dashboard.html', 'text/html'], '/sw.js': ['web/sw.js', 'text/javascript'], '/manifest.json': ['web/manifest.json', 'application/json']};
+const files = {'/': ['dashboard.html', 'text/html'], '/sw.js': ['web/sw.js', 'text/javascript'], '/manifest.json': ['web/manifest.json', 'application/json'], '/starter.csv': ['web/starter.csv', 'text/csv']};
 const share = makeShare({store: memoryStore(), later: promise => { promise.catch(console.error); }});
 const port = Number(process.argv[2] ?? 8921);
 
