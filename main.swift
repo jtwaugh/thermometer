@@ -3,6 +3,7 @@ import AppKit
 
 setbuf(stdout, nil)
 if args.first == "check" { check() }
+if args.first == "mcp" { serveMCP() }
 var shelf: Shelf?
 if serving { do { shelf = try Shelf(Shelf.home) } catch { fatal("Could not open \(Shelf.home.path), where setups and cooks are kept: \(error.localizedDescription)") } }
 let thermometer = Thermometer(shelf: shelf)

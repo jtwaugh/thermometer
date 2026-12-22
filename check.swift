@@ -141,6 +141,15 @@ func check() -> Never {
     w.clock.advance(10)
     _ = w.post("alarm", ["probe": 1, "mode": "target", "high": 93])
     let setup = UUID().uuidString, versions = [1, 2].map { ["id": UUID().uuidString, "setup": setup, "notes": "version \($0)"] }
+    // An AI app sets the other probe's alarm, and the dashboard says so until someone else changes it.
+    var ai = MCP { path, body in try body.map { try api(w.t, path, $0) } ?? w.t.state() }
+    func ask(_ method: String, _ params: [String: Any]) -> [String: Any] { ai.answer(String(decoding: json(["id": 1, "method": method, "params": params]), as: UTF8.self))?["result"] as? [String: Any] ?? [:] }
+    func setBy() -> String { ((w.t.state()["alarms"] as? [[String: Any]])?[1]["by"] as? String) ?? "nobody" }
+    _ = ask("initialize", ["clientInfo": ["name": "claude"]])
+    let told = ((ask("tools/call", ["name": "set_alarm", "arguments": ["probe": 2, "mode": "range", "high_c": 135, "low_c": 100]])["content"] as? [[String: Any]])?[0]["text"] as? String) ?? ""
+    let answered = (try? JSONSerialization.jsonObject(with: Data(told.utf8))) as? [String: Any], aiSet = setBy()
+    _ = w.post("alarm", ["probe": 2, "mode": "off"])
+    expect("an AI app sets an alarm, hears the reading's age, and is named until the alarm changes", [aiSet, setBy(), "\(answered?["reading_age_seconds"] ?? "no age")", "\(answered?["error"] ?? "no error")"], ["claude", "nobody", "0", "no error"])
     expect("saves versions, never changes one, and starts one cook", versions.map { w.post("setups", $0) } + [w.post("setups", versions[0]), w.post("cook/start", ["version": versions[1]]), w.post("cook/start", ["version": versions[0]])], [200, 200, 409, 200, 409])
     for h in 1...11 {
         w.clock.advance(start + Double(h) * 3600 - w.clock.now)

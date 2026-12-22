@@ -11,6 +11,7 @@ wait $compiling
 "$tmp/scan" check
 mkdir -p ThermoScan.app/Contents/MacOS
 cp Info.plist ThermoScan.app/Contents/Info.plist
+rm -f ThermoScan.app/Contents/MacOS/scan  # macOS kills a running copy, such as one an AI app started, if its file changes
 cp "$tmp/scan" ThermoScan.app/Contents/MacOS/scan
 # With the certificate from make-certificate.sh, macOS recognises each rebuild as the same app.
 identity="$(security find-identity -p codesigning | awk '/"ThermoScan Local Signing"/ {print $2; exit}')"
