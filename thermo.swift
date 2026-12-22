@@ -1,7 +1,8 @@
 // ThermoPro TP920 over Bluetooth. main.swift starts it, alerts.swift decides when to alert you, push.swift
-// sends that to your phone, cooks.swift records cooks, and check.swift tests them.
+// sends that to your phone, cooks.swift records cooks, mcp.swift answers AI apps, and check.swift tests them.
 //   scan [N]            print N readings as JSON lines (default 5; 0 = until stopped)
 //   scan serve PORT PAGE   keep a connection open and serve PAGE (an HTML file) on 127.0.0.1
+//   scan mcp [PORT]     answer an AI app on this Mac, through the dashboard already running on PORT
 //   scan check          test the promises below without using Bluetooth; build.sh runs this
 import AppKit
 import CoreBluetooth
@@ -378,7 +379,7 @@ final class Thermometer {
             letGo()
             sync {
                 if let pick {
-                    if choice.mine != id { history = []; firmware = ""; alerting = AlertState(); alerted = []; record(.stop) }
+                    if choice.mine != id { history = []; firmware = ""; alerting = AlertState(); alerted = []; record(.stop); shelf?.aiAlarms = [:] }
                     choice.mine = id; name = pick.name
                 }
                 choice.mode = .auto; hadContact = false; save(choice, name); problem = "Connecting to the thermometer"
@@ -411,6 +412,7 @@ final class Thermometer {
         guard s.count >= 3, a.allSatisfy({ $0.count == 6 }) else { throw Failure(status: 502, message: "Unexpected reply from the thermometer") }
         sync {
             status = s; alarms = [1: a[0], 2: a[1]]
+            for p in 1...2 where byAI(p) == nil { shelf?.aiAlarms[p] = nil }  // changed since, perhaps with the thermometer's own buttons
             let targets = alarms.filter { $0.value[1] == modeTarget }.compactMapValues { decode($0[2], $0[3]) }
             note(.targets(targets)); record(.targets(targets))
         }
@@ -434,14 +436,21 @@ final class Thermometer {
     func backlight() throws { try run { [self] in try request(.backlight) } }
     func snooze() throws { try run { [self] in try request(.snooze) } }
     // `temps` nil keeps the temperatures already stored, so turning an alarm off doesn't lose them.
-    func setAlarm(_ probe: Int, mode: UInt8, temps: [UInt8]?) throws {
+    // `by` names the AI app that asked, so that the dashboard can show it.
+    func setAlarm(_ probe: Int, mode: UInt8, temps: [UInt8]?, by app: String? = nil) throws {
         try run { [self] in
             let current = try request(.getAlarm, [channel(probe)], echo: 1)
             let want = [channel(probe), mode] + (temps ?? Array(current[2..<6]))
             try request(.setAlarm, want, echo: 1)
             try refresh()
             guard sync({ alarms[probe] }) == want else { throw Failure(status: 502, message: "The thermometer didn't keep the alarm") }
+            sync { shelf?.aiAlarms[probe] = app.map { AIAlarm(app: $0, raw: hex(Array(want[1...]))) } }
         }
+    }
+    // The AI app that set this alarm, if it is still as that app left it. Call with the lock held.
+    private func byAI(_ probe: Int) -> String? {
+        guard let a = shelf?.aiAlarms[probe], let now = alarms[probe], a.raw == hex(Array(now[1...])) else { return nil }
+        return a.app
     }
 
     // MARK: Setups and cooks. The page sets a cook's alarms first, through setAlarm.
@@ -476,7 +485,8 @@ final class Thermometer {
                 o["alarms"] = alarms.sorted { $0.key < $1.key }.map { p, a -> [String: Any] in
                     let mode = [modeOff: "off", modeTarget: "target", modeRange: "range"][a[1]] ?? "other"
                     return ["probe": p, "mode": mode, "high": number(decode(a[2], a[3])),
-                            "low": mode == "range" ? number(decode(a[4], a[5])) : NSNull(), "raw": hex(Array(a[1...]))]
+                            "low": mode == "range" ? number(decode(a[4], a[5])) : NSNull(), "raw": hex(Array(a[1...])),
+                            "by": byAI(p).map { $0 as Any } ?? NSNull()]
                 }
             }
             o["setups"] = shelf?.versions.count ?? 0  // so that a page knows when to fetch them again
@@ -524,13 +534,14 @@ func api(_ t: Thermometer, _ path: String, _ body: [String: Any]) throws -> [Str
     case "/api/cook/stop": t.stopCook()
     case "/api/alarm":
         guard let p = body["probe"] as? Int, [1, 2].contains(p) else { throw bad("probe must be 1 or 2") }
+        let by = (body["by"] as? String).map { String($0.prefix(40)) }
         switch body["mode"] as? String {
-        case "off": try t.setAlarm(p, mode: modeOff, temps: nil)
-        case "target": try t.setAlarm(p, mode: modeTarget, temps: encode(try temp("high")) + [0, 0])
+        case "off": try t.setAlarm(p, mode: modeOff, temps: nil, by: by)
+        case "target": try t.setAlarm(p, mode: modeTarget, temps: encode(try temp("high")) + [0, 0], by: by)
         case "range":
             let hi = encode(try temp("high")), lo = encode(try temp("low"))
             guard decode(lo[0], lo[1])! < decode(hi[0], hi[1])! else { throw bad("The low temperature must be below the high one") }
-            try t.setAlarm(p, mode: modeRange, temps: hi + lo)
+            try t.setAlarm(p, mode: modeRange, temps: hi + lo, by: by)
         case "restore":  // put back an alarm exactly as /api/state reported it
             let r = Array((body["raw"] as? String ?? "").utf8)
             let b = r.count == 10 ? stride(from: 0, to: 10, by: 2).compactMap { UInt8(String(decoding: r[$0..<$0 + 2], as: UTF8.self), radix: 16) } : []

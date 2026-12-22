@@ -110,17 +110,23 @@ private final class Log {
 }
 private func wholeLines(_ d: Data) -> Data { d.lastIndex(of: 10).map { Data(d[...$0]) } ?? Data() }
 
+struct AIAlarm: Codable { let app: String, raw: String }  // which app set an alarm, and the alarm it set
+
 // Thermometer calls this with its lock held, apart from `cooks` and `cook`, which only read files.
 final class Shelf {
     static let home = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("ThermoScan")
     private(set) var versions: [[String: Any]]  // oldest first
     private(set) var current: (id: String, version: Any)?, saved = true  // the cook being recorded, and whether all of it is on disk
-    private let cooksFolder: URL, setups: Log
+    // By probe. Kept on disk because the thermometer keeps its alarms while the app is closed.
+    var aiAlarms: [Int: AIAlarm] { didSet { if !(oldValue.isEmpty && aiAlarms.isEmpty) { try? JSONEncoder().encode(aiAlarms).write(to: aiFile, options: .atomic) } } }
+    private let cooksFolder: URL, setups: Log, aiFile: URL
     private var log: Log?
 
     init(_ folder: URL) throws {
         cooksFolder = folder.appendingPathComponent("cooks")
         try FileManager.default.createDirectory(at: cooksFolder, withIntermediateDirectories: true)
+        aiFile = folder.appendingPathComponent("ai-alarms.json")
+        aiAlarms = (try? JSONDecoder().decode([Int: AIAlarm].self, from: Data(contentsOf: aiFile))) ?? [:]
         setups = try Log(folder.appendingPathComponent("setups.jsonl"))
         versions = setups.lines.compactMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
     }

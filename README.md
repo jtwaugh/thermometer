@@ -62,6 +62,27 @@ The hosted version also has a demo, which needs no thermometer or account and wo
 
 Both versions estimate when a probe will reach its target. The estimate follows the recent trend, so it can't foresee a stall. During one it says "No estimate yet". Alerts don't depend on it.
 
+### Claude and other AI apps
+
+An AI app on the same Mac can read the thermometer and set its alarms through MCP, the standard way to give AI apps tools. For Claude Code, run this once in this folder, after `./dashboard.sh` has built the app:
+
+```bash
+claude mcp add --scope user thermometer -- "$PWD/ThermoScan.app/Contents/MacOS/scan" mcp
+```
+
+For the Claude desktop app, open **Settings**, **Developer**, **Edit Config**, add this with the full path to this folder, and restart Claude:
+
+```json
+{"mcpServers": {"thermometer": {"command": "/path/to/thermometer/ThermoScan.app/Contents/MacOS/scan", "args": ["mcp"]}}}
+```
+
+Then start the dashboard, connect the thermometer, and ask, for example, "How hot is probe 1?" or "Set probe 2 to ring at 74 °C."
+
+- It can read temperatures, history, setups and cooks, set or turn off an alarm, and snooze. It can't connect, disconnect or change anything else.
+- Every answer says how old the latest reading is, and warns when that is over 30 seconds.
+- The dashboard names the AI app on any probe whose alarm it set or turned off, until that alarm changes again.
+- It works only while the dashboard is running, and nothing outside this Mac can reach it. What the AI app reads goes to that app's own service, as with anything else you ask it.
+
 ## Alerts on your phone, from the Mac app
 
 Your phone can open the Mac's dashboard from anywhere and get an alert when a probe is 5 °C from its target, when it gets there, when the battery is low, and after a minute without contact.
@@ -77,7 +98,7 @@ The address works only on your private Tailscale network and only for your login
 
 `./build.sh` and the hosted build check the Bluetooth promises, and fail if one is broken: the browser's chooser opens only from a click, it asks only for thermometers, only nine known commands are sent, a second thermometer is ignored, and Disconnect stays disconnected. They also check the estimate and the CSV, on a made-up cook with a stall, and that an import only adds. The hosted build also runs one shared cook through the sharing service, with a fake clock and a fake push service.
 
-`./build.sh` also runs the Mac app against a fake thermometer and a fake clock. That covers every connection state, the alert rules, and a 12-hour cook with dropouts that is recorded across a restart, in under a second.
+`./build.sh` also runs the Mac app against a fake thermometer and a fake clock. That covers every connection state, the alert rules, and a 12-hour cook with dropouts that is recorded across a restart and has an alarm set by an AI app, in under a second.
 
 To run them alone:
 
@@ -98,7 +119,7 @@ They are the only tests of the Mac's real Bluetooth. Nothing tests the browser's
 
 ## How it works
 
-`thermo.swift` is the Mac app and documents the protocol. `alerts.swift` decides when to alert, `cooks.swift` records cooks and stores setups, `push.swift` sends alerts to your phone, `check.swift` holds the fakes and checks, and `main.swift` starts it all. `dashboard.html` is the whole page, including its own copy of the protocol for Web Bluetooth.
+`thermo.swift` is the Mac app and documents the protocol. `alerts.swift` decides when to alert, `cooks.swift` records cooks and stores setups, `mcp.swift` answers AI apps through the running dashboard, `push.swift` sends alerts to your phone, `check.swift` holds the fakes and checks, and `main.swift` starts it all. `dashboard.html` is the whole page, including its own copy of the protocol for Web Bluetooth.
 
 `share.mjs` is the sharing service: who may do what, and when to alert. `api/share.mjs` runs it on Vercel with R2, and `web.mjs` runs it on your computer for `./dashboard.sh web`. `web/` holds what a phone needs for alerts, and the starter file of setups.
 

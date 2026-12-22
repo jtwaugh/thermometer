@@ -993,7 +993,7 @@ async function send(path, body, say, done, to = link) {
 
 const probes = [1, 2].map(n => {
   const p = {n, dirty: false};
-  p.age = el('span', {className: 'age'}); p.temp = el('p', {className: 'temp'}); p.toGo = el('span'); p.eta = el('span'); p.say = el('p', {className: 'say'}, p.toGo, p.eta); p.role = el('span');
+  p.age = el('span', {className: 'age'}); p.temp = el('p', {className: 'temp'}); p.toGo = el('span'); p.eta = el('span'); p.by = el('span', {hidden: true}); p.say = el('p', {className: 'say'}, p.toGo, p.eta, p.by); p.role = el('span');
   p.fill = el('div', {className: 'fill'}); p.band = el('div', {className: 'band', hidden: true});
   p.lo = el('span', {style: 'left:0;transform:none'}); p.hi = el('span', {style: 'left:auto;right:0;transform:none'});
   const seg = el('div', {className: 'seg'});
@@ -1217,6 +1217,7 @@ function draw() {
     const heading = live && a.mode === 'target' && c != null && c < a.high, eta = heading && !old && estimate(history, p.n, a.high);
     if (live && a.mode === 'target' && c >= a.high && now?.version.rest) t += `. Rest ${now.version.rest} min`;
     p.toGo.textContent = ok ? t : '';
+    p.by.hidden = !a?.by; p.by.textContent = a?.by ? `${a.mode === 'off' ? 'Turned off' : 'Set'} by an AI app: ${a.by}` : '';
     p.eta.textContent = !ok || !heading || old ? '' : eta ? ready(eta) : 'No estimate yet';
     p.role.textContent = `Probe ${p.n}` + (now?.version.roles?.[p.n - 1] ? `: ${now.version.roles[p.n - 1]}` : '');
     if (a && !p.dirty) {
