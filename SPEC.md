@@ -152,7 +152,7 @@ It leaves room for accounts:
 ### 6. Hosted app
 
 - The hosted page needs no account. It can replay a sample cook, always labelled "Demo", in any browser.
-- Setups and cooks can be saved in the browser and stay there.
+- Setups and cooks can be saved in the browser and stay there, unless you share a cook or let AI apps read your setups (step 8).
 - Two saved cooks can be compared on one chart.
 - Setups can be imported from a CSV, with a preview first. An import never overwrites anything, and targets below the safe minimum are marked.
 - A small starter file gives a published source for every temperature.
@@ -174,7 +174,8 @@ It leaves room for accounts:
 - You find the thermometer by text: the app lists the thermometers by name, or gives you a link that connects one from a browser. In a browser, the click that opens Bluetooth stays yours. The Mac app can find and connect a thermometer when an AI app asks, but only the one you chose before or one you name.
 - The Mac app sends to a home by calling the website. Nothing can connect to the Mac.
 - The browser or Mac app that made the home can add and remove apps. One that only opened an app's link can send readings and nothing else.
-- An AI app can read, and light up the thermometer's screen. Changing alarms from outside is a second switch, also off by default.
+- An AI app can read, and light up the thermometer's screen. Changing alarms and starting cooks from outside is a second switch, also off by default.
+- Reading and adding setups is a third switch, also off by default. While it's on, setups are copied to the site's server and synced with the browser or Mac app that made the home. An AI app only ever adds versions, marked with its name, and is told when a target is below the safe minimum. Turning it off deletes the server's copy.
 - Build it in four parts: a test of the sign-in, homes with a browser tab, the Mac app sending to a home, then the switch for alarms and a page to revoke access.
 
 **Done when** an AI app on a phone reads the temperatures and lights up the screen but can't change an alarm, and a request without sign-in is refused.

@@ -1,7 +1,8 @@
 // AI apps on the internet: sends this Mac's readings to the website, which AI apps such as Muse can sign in to (home.mjs).
 //
 // Off until you turn it on under AI apps on the Mac's page. The Mac only ever calls out: nothing can connect to it. Each
-// answer may carry one request from an AI app, and `perform` is everything that such a request can do.
+// answer may carry one request from an AI app, and `perform` is everything that such a request can do. Your setups go there,
+// and versions that AI apps saved come back, only while you turn that on too.
 import Foundation
 
 final class Home {
@@ -9,18 +10,18 @@ final class Home {
     private let t: Thermometer, store: UserDefaults, queue = DispatchQueue(label: "home")
     private let lock = NSLock()   // one call at a time, so that nothing is sent after the readings are deleted
     private let state = NSLock()  // guards everything below
-    private var me: [String: Any]?, control = false, told: String?, problem = ""
-    private var next = Date.distantPast, sent = 0.0, did: [String: Any]?  // only used on `queue`
+    private var me: [String: Any]?, control = false, setups = false, told: String?, problem = ""
+    private var next = Date.distantPast, sent = 0.0, did: [String: Any]?, synced = ""  // only used on `queue`
     private let session: URLSession = { let c = URLSessionConfiguration.ephemeral; c.timeoutIntervalForRequest = 15; return URLSession(configuration: c) }()
 
     init(_ t: Thermometer, store: UserDefaults = .standard) {
         self.t = t; self.store = store
-        if let d = store.data(forKey: "home"), let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any] { me = o["me"] as? [String: Any]; control = o["control"] as? Bool == true }
+        if let d = store.data(forKey: "home"), let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any] { me = o["me"] as? [String: Any]; control = o["control"] as? Bool == true; setups = o["setups"] as? Bool == true }
         beat()
     }
-    private func keep(_ new: [String: Any]?, control c: Bool) {
-        state.withLock { me = new; control = c; if new == nil { told = nil; problem = "" } }
-        store.set(new.map { json(["me": $0, "control": c]) }, forKey: "home")
+    private func keep(_ new: [String: Any]?, control c: Bool, setups s: Bool) {
+        state.withLock { me = new; control = c; setups = s; if new == nil { told = nil; problem = "" } }
+        store.set(new.map { json(["me": $0, "control": c, "setups": s]) }, forKey: "home")
     }
     private func call(_ what: String, _ more: [String: Any]) throws -> [String: Any] {
         var r = URLRequest(url: URL(string: Home.site + "/api/home")!)
@@ -38,20 +39,25 @@ final class Home {
 
     // MARK: The Mac's page, at /api/home. It never sees the key.
     func handle(_ b: [String: Any]) throws -> [String: Any] {
-        guard let what = b["do"] as? String, ["start", "list", "rename", "pair", "control", "remove", "stop"].contains(what) else { throw Failure(status: 400, message: "Not supported on the Mac") }
+        guard let what = b["do"] as? String, ["start", "list", "rename", "pair", "control", "setups", "remove", "stop"].contains(what) else { throw Failure(status: 400, message: "Not supported on the Mac") }
         lock.lock(); defer { lock.unlock() }
-        let (mine, allowed) = state.withLock { (me, control) }
+        let (mine, allowed, shared) = state.withLock { (me, control, setups) }
         if mine == nil, what == "list" { return ["site": Home.site] }
         if mine != nil, what == "start" { throw Failure(status: 409, message: "AI apps are already on") }
         if mine == nil, what != "start" { throw Failure(status: 410, message: "AI apps are off") }
         // Before asking, so that turning it off works here even if the website can't be reached.
-        if what == "control", b["on"] as? Bool != true { keep(mine, control: false) }
+        if what == "control", b["on"] as? Bool != true { keep(mine, control: false, setups: shared) }
+        if what == "setups", b["on"] as? Bool != true { keep(mine, control: allowed, setups: false) }
         var o: [String: Any]
         do { o = try call(what, b.merging(mine.map { ["me": $0] } ?? [:]) { $1 }) }
-        catch let f as Failure where f.status == 410 { keep(nil, control: false); throw f }
-        if what == "stop" { keep(nil, control: false); return ["site": Home.site] }
-        if what == "start" { keep(o["me"] as? [String: Any], control: false); queue.async { [self] in next = .distantPast; sent = 0; did = nil } }
-        if what == "control" { keep(mine, control: o["control"] as? Bool == true) } else if what == "list", allowed, o["control"] as? Bool != true { keep(mine, control: false) }
+        catch let f as Failure where f.status == 410 { keep(nil, control: false, setups: false); throw f }
+        if what == "stop" { keep(nil, control: false, setups: false); return ["site": Home.site] }
+        if what == "start" { keep(o["me"] as? [String: Any], control: false, setups: false); queue.async { [self] in next = .distantPast; sent = 0; did = nil } }
+        // Only you can turn these on, and only here. The website can only turn them off.
+        if ["control", "setups", "list"].contains(what) {
+            keep(mine, control: (what == "control" ? b["on"] as? Bool == true : allowed) && o["control"] as? Bool == true, setups: (what == "setups" ? b["on"] as? Bool == true : shared) && o["setups"] is [String: Any])
+            if what == "setups" { queue.async { [self] in next = .distantPast; synced = "" } }
+        }
         o["me"] = nil; o["site"] = Home.site
         state.withLock { o["told"] = told ?? NSNull(); o["problem"] = problem }
         return o
@@ -82,17 +88,43 @@ final class Home {
             let o = try call("push", body)
             if let last = readings.last { sent = last[0] as! Double }
             state.withLock { told = connection; problem = "" }
+            if o["ask"] == nil { sync(mine, o["setups"] as? [String: Any]) }
             guard let ask = o["ask"] as? [String: Any], let id = ask["id"] as? String, id != did?["id"] as? String else { if readings.count == 1000 { next = .distantPast }; return readings.count == 1000 }
             did = ["id": id]
             asked = ask
         } catch let f as Failure {
-            if f.status == 410 { keep(nil, control: false) } else { state.withLock { told = connection; problem = f.message }; next = Date() + 30 }
+            if f.status == 410 { keep(nil, control: false, setups: false) } else { state.withLock { told = connection; problem = f.message }; next = Date() + 30 }
             return false
         } catch { return false }
         // Without the lock, because this can take a while.
         did!["error"] = Home.perform(t, asked["path"] as? String ?? "", asked["body"] as? [String: Any] ?? [:], control: state.withLock { control })
         next = .distantPast
         return true
+    }
+
+    // Gives the website the versions it lacks, and saves the ones that this Mac lacks, such as an AI app's. `lock` is held.
+    // If it fails, the next push tries again.
+    private func sync(_ mine: [String: Any], _ there: [String: Any]?) {
+        guard state.withLock({ setups }), let n = there?["n"] as? Int else { synced = ""; return }
+        var have = Dictionary(t.versions().compactMap { v in (v["id"] as? String).map { ($0, v) } }) { a, _ in a }, given = Set<String>(), batch: [[String: Any]] = []
+        guard synced != "\(have.count),\(n)" else { return }
+        while true {
+            guard let o = try? call("sync", ["me": mine, "have": Array(have.keys), "versions": batch]) else { return }
+            var fresh = false, size = 0
+            for v in o["versions"] as? [[String: Any]] ?? [] {
+                guard let id = v["id"] as? String, have[id] == nil else { continue }
+                do { try t.saveVersion(v) } catch { return }
+                have[id] = v; fresh = true
+            }
+            batch = []
+            for id in o["want"] as? [String] ?? [] where !given.contains(id) {
+                guard let v = have[id] else { continue }
+                size += json(v).count
+                if !batch.isEmpty, batch.count == 20 || size > 30000 { break }
+                batch.append(v); given.insert(id)
+            }
+            if batch.isEmpty, !fresh { synced = "\(have.count),\(o["n"] as? Int ?? 0)"; return }
+        }
     }
 
     // MARK: What an AI app can ask for
@@ -105,6 +137,16 @@ final class Home {
                 guard control else { return "AI apps aren’t allowed to change alarms on this Mac" }
                 guard path == "snooze" || ["off", "target", "range"].contains(body["mode"] as? String) else { return "That isn’t supported" }
                 _ = try api(t, "/api/" + path, body)
+            case "cook":
+                guard control else { return "AI apps aren’t allowed to change alarms on this Mac" }
+                guard let version = body["version"] as? [String: Any], let alarms = version["alarms"] as? [[String: Any]], alarms.count == 2,
+                      alarms.allSatisfy({ ["off", "target", "range"].contains($0["mode"] as? String) }) else { return "That isn’t supported" }
+                guard t.state()["cook"] == nil else { return "A cook is already being recorded. The user can finish it under “Setups and cooks”" }
+                for (i, a) in alarms.enumerated() {
+                    do { _ = try api(t, "/api/alarm", a.merging(["probe": i + 1, "by": body["by"] ?? NSNull()]) { $1 }) }
+                    catch let f as Failure { return "Probe \(i + 1)’s alarm wasn’t set\(i > 0 ? ", but probe 1’s was" : ""). \(f.message)" }
+                }
+                do { _ = try api(t, "/api/cook/start", ["version": version]) } catch let f as Failure { return "The alarms are set, but the cook isn’t being recorded. \(f.message)" }
             case "connect": try connect(t, (body["which"] as? String ?? "").trimmingCharacters(in: .whitespaces).lowercased())
             default: return "The Mac app can’t do that"
             }
