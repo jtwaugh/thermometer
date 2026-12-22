@@ -29,14 +29,46 @@ const MAY = {
   viewer: ['read', 'alerts', 'leave'],
 };
 
-class Refused extends Error { constructor(status, message) { super(message); this.status = status; } }
+export class Refused extends Error { constructor(status, message) { super(message); this.status = status; } }
 const GONE = () => new Refused(410, 'This cook is no longer shared with this device');
-const hash = s => createHash('sha256').update(s).digest('base64url');
-const token = () => randomBytes(16).toString('base64url');
+export const hash = s => createHash('sha256').update(s).digest('base64url');
+export const token = () => randomBytes(16).toString('base64url');
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';  // no I, O, 0 or 1, which look alike
-const newCode = n => Array.from({length: n}, () => LETTERS[randomInt(32)]).join('');
+export const newCode = n => Array.from({length: n}, () => LETTERS[randomInt(32)]).join('');
 const number = v => typeof v === 'number' && Number.isFinite(v) ? v : null;
-const text = (v, n) => typeof v === 'string' ? v.slice(0, n) : '';
+export const deviceName = ua => /^ThermoScan/.test(ua) ? 'Mac app' : /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android device' : /Mac/.test(ua) ? 'Mac or iPad' : /Windows/.test(ua) ? 'Windows computer' : 'Device';
+export const text = (v, n) => typeof v === 'string' ? v.slice(0, n) : '';
+
+// Only these fields are kept, whatever the host sends.
+export function clean(s) {
+  const r = s?.reading, connection = ['off', 'choosing', 'connecting', 'connected', 'lost', 'blocked'].includes(s?.connection) ? s.connection : 'off';
+  return {
+    connection, name: text(s?.name, 40), units: s?.units === 'F' ? 'F' : 'C', beeper: !!s?.beeper,
+    reading: r && number(r.time) != null ? {time: r.time, age: number(r.age), battery: number(r.battery), ringing: [1, 2].filter(p => r.ringing?.includes?.(p)), probes: [0, 1].map(i => number(r.probes?.[i]))} : null,
+    alarms: [1, 2].map(p => { const a = (Array.isArray(s?.alarms) ? s.alarms : []).find(a => a?.probe === p); return {probe: p, mode: ['off', 'target', 'range', 'other'].includes(a?.mode) ? a.mode : 'off', high: number(a?.high), low: number(a?.low), raw: text(a?.raw, 20)}; }),
+  };
+}
+// A change that someone else asked this thermometer for, with nothing in it but what the change needs.
+export function cleanChange(path, b) {
+  if (path === 'units') return {units: b?.units === 'F' ? 'F' : 'C'};
+  if (path === 'beeper') return {on: !!b?.on};
+  if (path === 'backlight' || path === 'snooze') return {};
+  if (path === 'alarm' && [1, 2].includes(b?.probe) && ['off', 'target', 'range'].includes(b.mode)) return {probe: b.probe, mode: b.mode, high: number(b.high), low: number(b.low)};
+  throw new Refused(400, 'That change isn’t supported');
+}
+// Refuses once `ip` has tried `name` too often.
+export const makeLimit = ({store, now, pause}) => async (name, ip, most, seconds) => {
+  const file = `temp/rate/${name}-${hash(ip)}`, busy = new Refused(429, 'Too many tries. Wait a while and try again');
+  for (let i = 1; i < 6; i++) {
+    const old = await store.get(file);
+    let r = old && JSON.parse(old.text);
+    if (!r || r.until <= now()) r = {n: 0, until: now() + seconds};
+    if (r.n >= most) throw busy;
+    if (await store.put(file, JSON.stringify({...r, n: r.n + 1}), old?.tag ?? null)) return;
+    await pause();
+  }
+  throw busy;
+};
 
 // ---- When to alert. The same rules as alerts.swift, which explains them; change both together. ----
 // `a` is what was already told. Returns the new alerts and changes `a`.
@@ -132,6 +164,7 @@ export function makeShare({store, later, now = () => Date.now() / 1000, sleep = 
     return null;
   }
   const pause = () => sleep(0.5 + Math.random());  // R2 takes one write a second to the same file
+  const limit = makeLimit({store, now, pause});
   // Changes a cook. `fn` runs again on a fresh copy if someone else changed it first, and returns undefined to leave it alone.
   async function update(id, was, fn) {
     for (let i = 1; ; i++) {
@@ -162,18 +195,6 @@ export function makeShare({store, later, now = () => Date.now() / 1000, sleep = 
     }
   }
 
-  async function limit(name, ip, most, seconds) {
-    const file = `temp/rate/${name}-${hash(ip)}`, busy = new Refused(429, 'Too many tries. Wait a while and try again');
-    for (let i = 1; i < 6; i++) {
-      const old = await store.get(file);
-      let r = old && JSON.parse(old.text);
-      if (!r || r.until <= now()) r = {n: 0, until: now() + seconds};
-      if (r.n >= most) throw busy;
-      if (await store.put(file, JSON.stringify({...r, n: r.n + 1}), old?.tag ?? null)) return;
-      await pause();
-    }
-    throw busy;
-  }
   async function who({id, device, key}) {
     if (![id, device, key].every(x => typeof x === 'string' && /^[\w-]{1,40}$/.test(x))) throw GONE();
     const was = await load(id);
@@ -184,26 +205,8 @@ export function makeShare({store, later, now = () => Date.now() / 1000, sleep = 
   }
   // Friends' codes start with the cook's id, so they need no file. A phone's code is short, for typing, so a file says whose it is.
   const friendsCode = (id, cook) => { const code = id + newCode(10); cook.view = hash(code); return code; };
-  const deviceName = ua => /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android device' : /Mac/.test(ua) ? 'Mac or iPad' : /Windows/.test(ua) ? 'Windows computer' : 'Device';
   const devices = cook => Object.entries(cook.devices).map(([id, {name, role, joined}]) => ({id, name, role, joined, alerts: id in cook.alerts})).sort((a, b) => a.joined - b.joined);
   const stillIn = (cook, device) => { if (!cook.devices[device]) throw GONE(); };  // it may have been removed a moment ago
-
-  // Only these fields are kept, whatever the host sends.
-  function clean(s) {
-    const r = s?.reading, connection = ['off', 'choosing', 'connecting', 'connected', 'lost', 'blocked'].includes(s?.connection) ? s.connection : 'off';
-    return {
-      connection, name: text(s?.name, 40), units: s?.units === 'F' ? 'F' : 'C', beeper: !!s?.beeper,
-      reading: r && number(r.time) != null ? {time: r.time, age: number(r.age), battery: number(r.battery), ringing: [1, 2].filter(p => r.ringing?.includes?.(p)), probes: [0, 1].map(i => number(r.probes?.[i]))} : null,
-      alarms: [1, 2].map(p => { const a = (Array.isArray(s?.alarms) ? s.alarms : []).find(a => a?.probe === p); return {probe: p, mode: ['off', 'target', 'range', 'other'].includes(a?.mode) ? a.mode : 'off', high: number(a?.high), low: number(a?.low), raw: text(a?.raw, 20)}; }),
-    };
-  }
-  function cleanChange(path, b) {
-    if (path === 'units') return {units: b?.units === 'F' ? 'F' : 'C'};
-    if (path === 'beeper') return {on: !!b?.on};
-    if (path === 'backlight' || path === 'snooze') return {};
-    if (path === 'alarm' && [1, 2].includes(b?.probe) && ['off', 'target', 'range'].includes(b.mode)) return {probe: b.probe, mode: b.mode, high: number(b.high), low: number(b.low)};
-    throw new Refused(400, 'That change isn’t supported');
-  }
 
   const actions = {
     async push({id, was}, b) {

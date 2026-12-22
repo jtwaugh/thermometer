@@ -3,7 +3,7 @@
   "installCommand": "",
   "buildCommand": "node check_page.mjs && node check_share.mjs && node check_mcp.mjs && mkdir -p public && cp dashboard.html public/index.html && cp web/* public/",
   "outputDirectory": "public",
-  "functions": { "api/share.mjs": { "maxDuration": 300 } },
+  "functions": { "api/share.mjs": { "maxDuration": 300 }, "api/mcp.mjs": { "maxDuration": 60 } },
   "rewrites": [
     { "source": "/.well-known/oauth-protected-resource", "destination": "/api/mcp?path=/.well-known/oauth-protected-resource" },
     { "source": "/.well-known/oauth-protected-resource/api/mcp", "destination": "/api/mcp?path=/.well-known/oauth-protected-resource/api/mcp" },

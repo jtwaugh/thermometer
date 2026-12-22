@@ -12,7 +12,7 @@ let awake = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowin
 if serving {
     let push = Push()
     thermometer.onAlert = push.send
-    do { server = try Server(thermometer, push) } catch { fatal("Could not start the server: \(error)") }
+    do { server = try Server(thermometer, push, Home(thermometer)) } catch { fatal("Could not start the server: \(error)") }
 } else {
     if Choice.load().mine == nil { fatal("Choose your thermometer first: run ./dashboard.sh and click Connect thermometer") }
     var count = 0

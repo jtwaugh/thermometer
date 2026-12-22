@@ -189,6 +189,14 @@ func check() -> Never {
     expect("encrypts alerts the way phones expect", sealed.map(base64url), "DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A_yl95bQpu6cVPTpK4Mqgkf1CXztLVBSt2Ks3oZwbuwXPXLWyouBWLVWGNWQexSgSxsj_Qulcy4a-fN")
 
     let phone = PhoneAccess(address: "mac.example.ts.net", login: "me@example.com"), mac = "127.0.0.1:\(port)"
+    w = World(chosen: true); w.clock.advance(10)
+    func asked(_ path: String, _ body: [String: Any], _ control: Bool) -> Bool {  // as an AI app on the internet would
+        let hush = DispatchQueue(label: "ai"), done = DispatchSemaphore(value: 0); var error = ""
+        hush.async { error = Home.perform(w.t, path, body, control: control); done.signal() }
+        done.wait(); w.clock.settle(); return error.isEmpty
+    }
+    let alarm: [String: Any] = ["probe": 1, "mode": "target", "high": 60]
+    expect("AI apps can light the screen, but change alarms only if allowed, and nothing else", [asked("backlight", [:], false), asked("alarm", alarm, false), asked("alarm", alarm, true), asked("beeper", ["on": false], true)], [true, false, true, false])
     func via(_ host: String, _ login: String?) -> [String: String] { ["host": host, "x-forwarded-for": "100.64.0.2", "tailscale-user-login": login].compactMapValues { $0 } }
     expect("lets in this Mac and the owner's phone, and nobody else", [
         allowed(["host": mac], phone), allowed(via(phone.address, phone.login), phone),
