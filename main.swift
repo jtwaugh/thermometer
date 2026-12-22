@@ -3,7 +3,9 @@ import AppKit
 
 setbuf(stdout, nil)
 if args.first == "check" { check() }
-let thermometer = Thermometer()
+var shelf: Shelf?
+if serving { do { shelf = try Shelf(Shelf.home) } catch { fatal("Could not open \(Shelf.home.path), where setups and cooks are kept: \(error.localizedDescription)") } }
+let thermometer = Thermometer(shelf: shelf)
 var server: Server?
 let awake = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Reading the thermometer")
 if serving {
@@ -26,11 +28,11 @@ thermometer.start()
 UserDefaults.standard.register(defaults: ["NSTreatUnknownArgumentsAsOpen": "NO"])  // or AppKit tries to open "serve" as a file
 NSApplication.shared.setActivationPolicy(.accessory)
 let menu = Menu(thermometer)
-// Stay awake while an alarm is set. Closing a laptop's lid still puts it to sleep.
+// Stay awake while an alarm is set or a cook is being recorded. Closing a laptop's lid still puts it to sleep.
 var noSleep: NSObjectProtocol?
 let sleepCheck = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { _ in
     if thermometer.mustStayAwake {
-        if noSleep == nil { noSleep = ProcessInfo.processInfo.beginActivity(options: .idleSystemSleepDisabled, reason: "A thermometer alarm is set") }
+        if noSleep == nil { noSleep = ProcessInfo.processInfo.beginActivity(options: .idleSystemSleepDisabled, reason: "A thermometer alarm is set or a cook is being recorded") }
     } else if let a = noSleep { ProcessInfo.processInfo.endActivity(a); noSleep = nil }
 }
 NSApplication.shared.run()

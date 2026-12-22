@@ -60,7 +60,7 @@ function load() {
     setTimeout: (f, ms) => { const t = setTimeout(f, ms / 20); t.unref?.(); return t; }, clearTimeout,
     setInterval: (f, ms) => { const t = setInterval(f, ms / 20); t.unref?.(); return t; },
   });
-  vm.runInContext(script + '\n;globalThis.page = {direct, CONNECTIONS, state: () => S};', context);
+  vm.runInContext(script + '\n;globalThis.page = {direct, CONNECTIONS, state: () => S, estimate, csv};', context);
   return {$, asked, device, time, page: context.page};
 }
 
@@ -135,6 +135,19 @@ const checks = {
     await wait(500);
     assert.ok(!device.gatt.connected && page.state().connection === 'off', 'connected anyway');
     assert.equal(device.connects, 1);
+  },
+  async 'a cook with a stall has an estimate before it and none during it, and exports as CSV'() {
+    const {page} = load(), rows = [];
+    // Two hours from 5 to 65 °C, two hours of stall, then up again: a reading every 2 seconds, to 0.1 °C, slightly unsteady.
+    for (let t = 0; t < 18000; t += 2) rows.push([1.8e9 + t, Math.round((t < 7200 ? 5 + t / 120 : t < 14400 ? 65 + (t - 7200) / 7200 : 66 + (t - 14400) / 300 + Math.sin(t) / 20) * 10) / 10, null]);
+    const at = minute => page.estimate(rows.slice(0, minute * 30), 1, 93);
+    assert.equal(at(4), null, 'an estimate from too few readings');
+    const [soon, late] = at(100);  // 55 °C at 30 °C an hour is 76 minutes from 93
+    assert.ok(soon < 76 * 60 && late > 76 * 60 && late < 3 * 3600, `an odd estimate before the stall: ${soon} to ${late}`);
+    for (let m = 130; m <= 240; m++) assert.equal(at(m), null, `an estimate during the stall, at ${m} minutes`);
+    assert.ok(at(290), 'no estimate after the stall');
+    const lines = page.csv([{event: 'start', time: 0}, {event: 'targets', time: 0, targets: {1: 93}}, [1.8e9, 21.5, null], {event: 'targets', time: 0, targets: {}}, [1.8e9 + 2, 22, 80.1]]).split('\r\n');
+    assert.deepEqual(lines.map(l => l.replace(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d,/, '')), ['Time,Probe 1 (C),Probe 1 target (C),Probe 2 (C),Probe 2 target (C)', '21.5,93,,', '22,,80.1,', '']);
   },
   async 'the page and the Mac app name the same connection states'() {
     const names = [...swift.match(/enum Connection\b[^{]*\{([\s\S]*?)\n\}/)[1].matchAll(/^\s*case (\w+)/gm)].map(m => m[1]);
