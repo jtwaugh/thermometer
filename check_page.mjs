@@ -60,7 +60,7 @@ function load() {
     setTimeout: (f, ms) => { const t = setTimeout(f, ms / 20); t.unref?.(); return t; }, clearTimeout,
     setInterval: (f, ms) => { const t = setInterval(f, ms / 20); t.unref?.(); return t; },
   });
-  vm.runInContext(script + '\n;globalThis.page = {direct, CONNECTIONS, state: () => S, estimate, csv};', context);
+  vm.runInContext(script + '\n;globalThis.page = {direct, CONNECTIONS, state: () => S, estimate, csv, readSetups, BUILT_IN};', context);
   return {$, asked, device, time, page: context.page};
 }
 
@@ -158,6 +158,15 @@ const checks = {
     assert.equal(h['Permissions-Policy'], 'bluetooth=(self)');
     for (const rule of ["default-src 'none'", "script-src 'unsafe-inline'", "connect-src 'self'", "frame-ancestors 'none'"]) assert.ok(h['Content-Security-Policy'].split('; ').includes(rule), 'missing ' + rule);
     assert.ok(!/<script[^>]+src|<link|<iframe/i.test(html), 'the page loads something from elsewhere');
+  },
+  async 'the starter file names its sources and is safe, and an import only ever adds'() {
+    const {page} = load(), starter = readFileSync(new URL('web/starter.csv', import.meta.url), 'utf8'), read = (text, have = page.BUILT_IN) => page.readSetups(text, have);
+    const {setups, skipped} = read(starter);
+    assert.ok(setups.length >= 10 && !skipped.length && setups.every(s => /Source: https:/.test(s.version.notes) && !s.unsafe.length && s.setup === null), 'the starter file');
+    const more = read('\uFEFFmeat;Probe 1 target (F);Rest (min)\r\nChicken;150;5\r\nBeef;abc;\r\nChicken;150;5\r\n');
+    assert.equal(JSON.stringify([more.setups.map(s => [s.unsafe[0].low, s.already]), more.skipped.length]), '[[[true,false],[true,true]],1]', 'marking, repeats or skipped rows');
+    const again = read('Meat,Cut,Probe 1 target (C)\nchicken,WHOLE,80');
+    assert.ok(again.setups[0].setup === page.BUILT_IN[0].setup && again.setups[0].number === 2 && !again.setups[0].already, 'a setup of the same name didn’t get a new version');
   },
 };
 const results = await Promise.all(Object.entries(checks).map(async ([name, check]) => {

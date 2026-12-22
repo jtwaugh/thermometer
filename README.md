@@ -51,7 +51,14 @@ Click **Setups and cooks** to keep what you cook and how: the meat, the cut, whe
 - **Start cook** sends the version's alarms, reads them back, and records every reading until you click **Finish cook**. A cook survives quitting the app, and ends by itself after four hours without a probe plugged in.
 - **Export CSV** makes a spreadsheet of any cook, with temperatures and targets in °C.
 
-It's all kept on the Mac, in `~/Library/Application Support/ThermoScan`. The browser version can't save setups or cooks yet, but it can export the readings on its page.
+- **Compare two cooks** draws one probe from each on one chart, from when each cook started.
+- **Import setups** reads a CSV with one setup in each row, and shows what it holds before saving anything. An import only adds: a setup you already have by that name gets a new version. Targets below the US safe minimum are marked.
+
+The Mac app keeps it all in `~/Library/Application Support/ThermoScan`. The hosted version keeps it in the browser you used, and nowhere else. Clearing the site's data deletes it, and Safari may do that by itself after seven days without a visit.
+
+The import needs a `Meat` column. The others are optional: `Cut`, `Probe 1 in`, `Probe 1 target (F)` or `(C)`, the same two for probe 2, `Rest (min)`, `Notes` and `Source`. [web/starter.csv](web/starter.csv) is an example, with a published source for every temperature.
+
+The hosted version also has a demo, which needs no thermometer or account and works on an iPhone: **Play the demo** runs a made-up pork shoulder at 180 times real speed. Its two versions, wrapped and unwrapped, are there to switch between and compare.
 
 Both versions estimate when a probe will reach its target. The estimate follows the recent trend, so it can't foresee a stall. During one it says "No estimate yet". Alerts don't depend on it.
 
@@ -68,7 +75,7 @@ The address works only on your private Tailscale network and only for your login
 
 ## Tests
 
-`./build.sh` and the hosted build check the Bluetooth promises, and fail if one is broken: the browser's chooser opens only from a click, it asks only for thermometers, only nine known commands are sent, a second thermometer is ignored, and Disconnect stays disconnected. They also check the estimate and the CSV, on a made-up cook with a stall. The hosted build also runs one shared cook through the sharing service, with a fake clock and a fake push service.
+`./build.sh` and the hosted build check the Bluetooth promises, and fail if one is broken: the browser's chooser opens only from a click, it asks only for thermometers, only nine known commands are sent, a second thermometer is ignored, and Disconnect stays disconnected. They also check the estimate and the CSV, on a made-up cook with a stall, and that an import only adds. The hosted build also runs one shared cook through the sharing service, with a fake clock and a fake push service.
 
 `./build.sh` also runs the Mac app against a fake thermometer and a fake clock. That covers every connection state, the alert rules, and a 12-hour cook with dropouts that is recorded across a restart, in under a second.
 
@@ -93,7 +100,7 @@ They are the only tests of the Mac's real Bluetooth. Nothing tests the browser's
 
 `thermo.swift` is the Mac app and documents the protocol. `alerts.swift` decides when to alert, `cooks.swift` records cooks and stores setups, `push.swift` sends alerts to your phone, `check.swift` holds the fakes and checks, and `main.swift` starts it all. `dashboard.html` is the whole page, including its own copy of the protocol for Web Bluetooth.
 
-`share.mjs` is the sharing service: who may do what, and when to alert. `api/share.mjs` runs it on Vercel with R2, and `web.mjs` runs it on your computer for `./dashboard.sh web`. `web/` holds what a phone needs for alerts.
+`share.mjs` is the sharing service: who may do what, and when to alert. `api/share.mjs` runs it on Vercel with R2, and `web.mjs` runs it on your computer for `./dashboard.sh web`. `web/` holds what a phone needs for alerts, and the starter file of setups.
 
 Two things that are easy to get wrong:
 
