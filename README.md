@@ -105,6 +105,7 @@ To run them alone:
 ```bash
 node check_page.mjs                               # the page, against a stand-in thermometer
 node check_share.mjs                              # the sharing service
+node check_mcp.mjs                                # signing AI apps in over the internet
 ThermoScan.app/Contents/MacOS/scan check          # the Mac app, as last built
 ```
 
@@ -122,6 +123,8 @@ They are the only tests of the Mac's real Bluetooth. Nothing tests the browser's
 `thermo.swift` is the Mac app and documents the protocol. `alerts.swift` decides when to alert, `cooks.swift` records cooks and stores setups, `mcp.swift` answers AI apps through the running dashboard, `push.swift` sends alerts to your phone, `check.swift` holds the fakes and checks, and `main.swift` starts it all. `dashboard.html` is the whole page, including its own copy of the protocol for Web Bluetooth.
 
 `share.mjs` is the sharing service: who may do what, and when to alert. `api/share.mjs` runs it on Vercel with R2, and `web.mjs` runs it on your computer for `./dashboard.sh web`. `web/` holds what a phone needs for alerts, and the starter file of setups.
+
+`mcp.mjs` is a test of MCP over the internet, to learn whether an AI app such as Muse can sign in and stay signed in. Its one tool returns a made-up reading, and it can't reach a real thermometer. `api/mcp.mjs` runs it on Vercel at `/api/mcp`, and `web.mjs` runs it on your computer. Ask the app to read the test thermometer again after an hour or a day: the answer says how long it has been signed in and how often it renewed. The Vercel logs show each step it took. Its passes can't be taken back one by one, so real readings need stored ones first.
 
 Two things that are easy to get wrong:
 
