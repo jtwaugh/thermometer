@@ -23,13 +23,16 @@ An AI app such as Muse can read the thermometer from anywhere, as long as it can
 1. In the app, add a connector with the address `https://thermometer.jtwaugh.com/api/mcp`, and sign in when it asks. The first time, click **Turn on and allow**.
 2. Ask it, for example, "Look for my kitchen thermometer." If nothing is connected yet, it gives you a link. Open the link in Chrome or Edge near the thermometer, click **Allow**, then connect the thermometer. You have to do this part yourself, because a browser only opens Bluetooth from a click.
 3. Ask "How hot is probe 1?" or "How has it changed in the last hour?"
+4. If you allow it, ask "Make the pork shoulder 2° higher and note why", "Look up lamb neck and save a setup for it" or "Start the pork shoulder."
 
 You can also start on the page: click **AI apps**, name the thermometer and turn it on. To add an app that signs in from another browser or device, click **Get a code** there and type the code on the sign-in page.
 
-- AI apps can read temperatures, up to 12 hours of history, alarms, battery level, and the thermometer's name and model. They can also light up its screen, which takes up to about 15 seconds. They can set, turn off and snooze alarms only if you turn on **Let AI apps change alarms** under **AI apps**. They can't change anything else. Every answer says how old the reading is.
+- AI apps can read temperatures, up to 12 hours of history, alarms, battery level, and the thermometer's name and model. They can also light up its screen, which takes up to about 15 seconds. They can't change anything else unless you turn on one of the two switches below. Every answer says how old the reading is.
+- **Let AI apps change alarms**, under **AI apps**, lets them set, turn off and snooze alarms, and start a cook from a setup. You finish the cook yourself.
+- **Let AI apps read and add setups** copies your [setups](#setups-and-cooks), with their notes, to this site's server. An app can add a version, marked with its name, but can't change or delete one. The app is told when a target is below the US safe minimum. Check what it saved before you cook from it. Turning the switch off deletes the server's copy and keeps the versions you have. Recorded cooks are never copied.
 - It's off until you turn it on. While it's on and the thermometer is connected, that browser sends readings to this site's server. What an app reads goes to the company behind it.
 - The computer must stay awake, near the thermometer, with the page open. With the [Mac app](#on-a-mac-without-chrome), no page has to be open.
-- **AI apps** lists every app and browser you allowed. **Remove** stops one at once. **Turn off** signs out every app and deletes the readings.
+- **AI apps** lists every app and browser you allowed. **Remove** stops one at once. **Turn off** signs out every app and deletes the readings and the server's copy of your setups.
 - If a browser goes quiet for two hours, apps can't read its readings any more, and they're deleted within about three days. After 180 days without use, everything is signed out.
 
 The browser where you first turned it on is the only one that can add or remove apps. If you clear that browser's data, you can no longer turn the old setup off from it, so turn it off first.
@@ -80,7 +83,7 @@ Click **Setups and cooks** to keep what you cook and how: the meat, the cut, whe
 - **Compare two cooks** draws one probe from each on one chart, from when each cook started.
 - **Import setups** reads a CSV with one setup in each row, and shows what it holds before saving anything. An import only adds: a setup you already have by that name gets a new version. Targets below the US safe minimum are marked.
 
-The Mac app keeps it all in `~/Library/Application Support/ThermoScan`. The hosted version keeps it in the browser you used, and nowhere else. Clearing the site's data deletes it, and Safari may do that by itself after seven days without a visit.
+The Mac app keeps it all in `~/Library/Application Support/ThermoScan`. The hosted version keeps it in the browser you used, and nowhere else unless you share a cook or [let AI apps read your setups](#ask-an-ai-app-about-it). Clearing the site's data deletes it, and Safari may do that by itself after seven days without a visit.
 
 The import needs a `Meat` column. The others are optional: `Cut`, `Probe 1 in`, `Probe 1 target (F)` or `(C)`, the same two for probe 2, `Rest (min)`, `Notes` and `Source`. [web/starter.csv](web/starter.csv) is an example, with a published source for every temperature.
 
@@ -131,7 +134,7 @@ To run them alone:
 ```bash
 node check_page.mjs                               # the page, against a stand-in thermometer
 node check_share.mjs                              # the sharing service
-node check_mcp.mjs                                # homes, sign-in and reading by AI apps over the internet
+node check_mcp.mjs                                # homes, sign-in, and what AI apps can do over the internet
 ThermoScan.app/Contents/MacOS/scan check          # the Mac app, as last built
 ```
 
@@ -150,7 +153,7 @@ They are the only tests of the Mac's real Bluetooth. Nothing tests the browser's
 
 `share.mjs` is the sharing service: who may do what, and when to alert. `api/share.mjs` runs it on Vercel with R2, and `web.mjs` runs it on your computer for `./dashboard.sh web`. `web/` holds what a phone needs for alerts, and the starter file of setups.
 
-`home.swift` sends the Mac app's readings to a home and does what its AI apps ask. `home.mjs` keeps homes: which browsers send readings, and which AI apps may read them. `mcp.mjs` signs AI apps in and answers them at `/api/mcp`. Each request looks the app up in its home, so removing one works at once. `api/home.mjs` and `api/mcp.mjs` run these on Vercel, `r2.mjs` stores the files for everything in `api/`, and `web.mjs` runs it all on your computer, with the files in memory.
+`home.swift` sends the Mac app's readings to a home and does what its AI apps ask. `home.mjs` keeps homes: which browsers send readings, which AI apps may read them, and the shared setups. `setups.mjs` says what a setup may hold, with the server's copy of the built-in ones. `mcp.mjs` signs AI apps in and answers them at `/api/mcp`. Each request looks the app up in its home, so removing one works at once. `api/home.mjs` and `api/mcp.mjs` run these on Vercel, `r2.mjs` stores the files for everything in `api/`, and `web.mjs` runs it all on your computer, with the files in memory.
 
 Two things that are easy to get wrong:
 

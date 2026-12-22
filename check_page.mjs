@@ -3,6 +3,7 @@
 import {readFileSync, readdirSync} from 'node:fs';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
+import * as server from './setups.mjs';
 
 const read = name => readFileSync(new URL(name, import.meta.url), 'utf8');
 const html = read('dashboard.html'), swift = readdirSync(new URL('.', import.meta.url)).filter(f => f.endsWith('.swift')).map(read).join('\n');
@@ -60,7 +61,7 @@ function load() {
     setTimeout: (f, ms) => { const t = setTimeout(f, ms / 20); t.unref?.(); return t; }, clearTimeout,
     setInterval: (f, ms) => { const t = setInterval(f, ms / 20); t.unref?.(); return t; },
   });
-  vm.runInContext(script + '\n;globalThis.page = {direct, CONNECTIONS, state: () => S, estimate, csv, readSetups, BUILT_IN};', context);
+  vm.runInContext(script + '\n;globalThis.page = {direct, CONNECTIONS, state: () => S, estimate, csv, readSetups, BUILT_IN, safeMinimum};', context);
   return {$, asked, device, time, page: context.page};
 }
 
@@ -158,6 +159,12 @@ const checks = {
     assert.equal(h['Permissions-Policy'], 'bluetooth=(self)');
     for (const rule of ["default-src 'none'", "script-src 'unsafe-inline'", "connect-src 'self'", "frame-ancestors 'none'"]) assert.ok(h['Content-Security-Policy'].split('; ').includes(rule), 'missing ' + rule);
     assert.ok(!/<script[^>]+src|<link|<iframe/i.test(html), 'the page loads something from elsewhere');
+  },
+  async 'AI apps get the same built-in setups and safe minimums as the page'() {
+    const {page} = load();
+    assert.equal(JSON.stringify(page.BUILT_IN), JSON.stringify(server.BUILT_IN));
+    assert.equal(String(page.safeMinimum), String(server.safeMinimum));
+    assert.ok(script.includes(String(server.notMeat).match(/\/.*\/i/)[0]), 'which probes aren’t in the meat');
   },
   async 'the starter file names its sources and is safe, and an import only ever adds'() {
     const {page} = load(), starter = readFileSync(new URL('web/starter.csv', import.meta.url), 'utf8'), read = (text, have = page.BUILT_IN) => page.readSetups(text, have);

@@ -128,8 +128,10 @@ final class Shelf {
         aiFile = folder.appendingPathComponent("ai-alarms.json")
         aiAlarms = (try? JSONDecoder().decode([Int: AIAlarm].self, from: Data(contentsOf: aiFile))) ?? [:]
         setups = try Log(folder.appendingPathComponent("setups.jsonl"))
-        versions = setups.lines.compactMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
+        versions = setups.lines.compactMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }.sorted(by: Shelf.older)
     }
+    // By when they were made, because versions from an AI app can arrive late.
+    private static func older(_ a: [String: Any], _ b: [String: Any]) -> Bool { (a["made"] as? Double ?? 0) < (b["made"] as? Double ?? 0) }
     private func file(_ id: String) -> URL { cooksFolder.appendingPathComponent(id + ".jsonl") }
 
     // A version never changes once it's here.
@@ -140,7 +142,7 @@ final class Shelf {
         guard !versions.contains(where: { $0["id"] as? String == id }) else { throw Failure(status: 409, message: "That version is already saved, and versions never change") }
         do { try setups.add(String(decoding: json(version), as: UTF8.self), keep: false) }
         catch { throw Failure(status: 500, message: "The setup couldn't be saved. Check the free space on your Mac") }
-        versions.append(version)
+        versions.append(version); versions.sort(by: Shelf.older)
     }
 
     func resume() -> CookState {

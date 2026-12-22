@@ -211,7 +211,7 @@ table { border-collapse: collapse; font-variant-numeric: tabular-nums; } th, td 
     <p id="aiWhy"></p>
     <p>While this is on and the thermometer is connected, <span id="aiFrom">this page sends to its server</span>:</p>
     <ul><li>Temperatures, including the last 12 hours</li><li>Alarms, units and beeper setting</li><li>The thermometer’s model and battery level</li><li>The name you give it below</li></ul>
-    <p>AI apps can read these and light up the thermometer’s screen. <span id="aiMac" hidden>They can also ask this Mac to connect to a thermometer nearby, and are told the names of those in range. </span>They can change alarms only if <span id="aiWhose">you allow it later</span>, and can’t change other settings. What an app reads goes to the company behind it.</p>
+    <p>AI apps can read these and light up the thermometer’s screen. <span id="aiMac" hidden>They can also ask this Mac to connect to a thermometer nearby, and are told the names of those in range. </span>They can change alarms, start cooks, and read or add setups only if <span id="aiWhose">you allow it later</span>, and can’t change other settings. What an app reads goes to the company behind it.</p>
     <p>The readings are deleted when you turn this off. If this <span id="aiThing">browser</span> goes quiet for two hours, apps can’t read them any more, and they’re deleted within about three days.</p>
     <p><label for="aiName">Name for this thermometer</label></p>
     <input type="text" id="aiName" maxlength="40" value="Kitchen" autocomplete="off">
@@ -229,6 +229,8 @@ table { border-collapse: collapse; font-variant-numeric: tabular-nums; } th, td 
     <ul id="aiList"></ul>
     <label class="check"><input type="checkbox" id="aiControl"> Let AI apps change alarms</label>
     <p class="quiet" id="aiControlSay"></p>
+    <label class="check"><input type="checkbox" id="aiSetups"> Let AI apps read and add setups</label>
+    <p class="quiet" id="aiSetupsSay"></p>
     <div id="aiOthers"><h3>Others that send readings</h3><ul id="aiBrowsers"></ul></div>
     <h3>Name for this thermometer</h3>
     <div class="code"><input type="text" id="aiRename" maxlength="40" autocomplete="off" aria-label="Name for this thermometer"><button type="button" class="plain" id="aiSaveName">Save name</button></div>
@@ -248,6 +250,7 @@ table { border-collapse: collapse; font-variant-numeric: tabular-nums; } th, td 
       <label>Rest, in minutes<input type="number" id="rest" min="0" max="1440"></label>
       <label>Notes<textarea id="notes" rows="3" maxlength="5000"></textarea></label>
     </fieldset>
+    <p class="quiet" id="madeBy" hidden></p>
     <p id="tooLow" class="unsafe low" style="margin:0" hidden></p>
     <p role="status" id="setupSay" style="margin:0"></p>
     <div class="choices" style="margin-top:0"><button type="button" id="startCook">Start cook</button><button type="button" id="finishCook" hidden>Finish cook</button><button class="plain" id="saveSetup">Save new version</button><button type="button" class="plain" id="undoSetup">Undo changes</button><button type="button" class="plain" id="closeCooking">Close</button></div>
@@ -600,7 +603,8 @@ async function sendCook(gap = 5000) {  // `gap` is the least time since the last
 }
 
 // AI apps read this thermometer through a home, which home.mjs keeps. What can come back is
-// a request to light the screen or, if the owner allows it, to set or snooze an alarm. On the Mac, the Mac app does all this (home.swift).
+// a request to light the screen or, if the owner allows it, to set or snooze an alarm or start a cook. Setups go both ways
+// while the owner shares them. On the Mac, the Mac app does all this (home.swift).
 let homeSite = globalThis.location?.origin ?? 'http://localhost';  // where AI apps go. The Mac's page learns it from the Mac app, which also keeps `home`
 let home = store.get('home'), homeBusy = false, homeAt = 0, homeTo = 0, homeTold, homeProblem = '', aiLink = null, aiCode = null, did;  // did: the last request from an AI app, and what went wrong if anything; aiLink: {code, by} from an AI app's link, until answered; aiCode: the sign-in code on show
 function keepHome(o) {
@@ -608,6 +612,48 @@ function keepHome(o) {
   homeSite = o.site; homeTold = o.told; homeProblem = o.problem ?? ''; home = o.role ? o : null;
 }
 function forgetHome(why) { home = aiCode = null; homeTo = 0; homeTold = undefined; homeProblem = ''; if (link !== local) store.set('home', null); $('aiSay').textContent = why; if (!cook) letSleep(); }
+// Gives the home the versions it lacks, and saves the ones that this browser lacks, such as an AI app's.
+let setupsSynced = '', setupsProblem = '';  // how many versions there were on each side when they last matched
+async function syncSetups() {
+  if (home?.role !== 'owner' || !home.setups) { setupsSynced = setupsProblem = ''; return; }
+  const mine = home.me.id;
+  try {
+    const have = new Map((await shelf.kept('setups')).map(v => [v.id, v])), sent = new Set();
+    if (setupsSynced === [have.size, home.setups.n].join()) return;
+    let fresh = 0;
+    for (let batch = [], more = true; more;) {
+      const o = await askHome('sync', {have: [...have.keys()], versions: batch}), before = fresh;
+      if (home?.me.id !== mine) return;
+      for (const v of o.versions) if (!have.has(v.id)) { await shelf.post('setups', v); have.set(v.id, v); fresh++; }
+      batch = [];
+      let size = 0;
+      for (const id of o.want) {
+        const v = have.get(id);
+        if (!v || sent.has(id)) continue;
+        size += JSON.stringify(v).length;
+        if (batch.length && (batch.length === 20 || size > 10000)) break;
+        batch.push(v); sent.add(id);
+      }
+      more = batch.length > 0 || fresh > before;
+      if (!more) setupsSynced = [have.size, o.n].join();
+    }
+    setupsProblem = '';
+    if (fresh) setVersions(await shelf.kept('setups'));
+  } catch (e) { if (home?.me.id === mine) setupsProblem = e.message; }
+}
+// Does what an AI app asked for. The home sends only what the owner allows.
+async function doAsked({path, body}) {
+  if (path === 'cook') {
+    if (shelf.now()) throw Error('A cook is already being recorded. The user can finish it under “Setups and cooks”');
+    for (const [i, a] of body.version.alarms.entries()) {  // each is read back from the thermometer before the next step
+      try { await direct.post('alarm', {probe: i + 1, ...a, by: body.by}); } catch (e) { throw Error(`Probe ${i + 1}’s alarm wasn’t set${i ? ', but probe 1’s was' : ''}. ${e.message}`); }
+    }
+    try { await shelf.post('cook/start', {version: body.version}); } catch (e) { throw Error(`The alarms are set, but the cook isn’t being recorded. ${e.message}`); }
+  } else if (['backlight', 'alarm', 'snooze'].includes(path)) await direct.post(path, body);
+  else throw Error('This page can’t do that');
+  const s = await direct.state();
+  if (link === direct) S = s;
+}
 async function sendHome(gap) {
   if (link === local) {  // the Mac app does the sending
     if (homeBusy || Date.now() - homeAt < (gap ?? ($('aiApps').open ? 3000 : 60000))) return;
@@ -636,7 +682,7 @@ async function sendHome(gap) {
       if (home?.me.id === mine.id && ask && ask.id !== did?.id) {
         changes++;
         did = {id: ask.id, error: ''};
-        try { if (!['backlight', 'alarm', 'snooze'].includes(ask.path)) throw Error('This page can’t do that'); const s = await direct.post(ask.path, ask.body); if (link === direct) S = s; } catch (e) { did.error = e.message; }
+        try { await doAsked(ask); } catch (e) { did.error = e.message; }
         changes++; again = true;
       }
       delete o.ask;
@@ -645,6 +691,7 @@ async function sendHome(gap) {
     if (readings.length) homeTo = readings.at(-1)[0];
     again ||= readings.length === 1000;
     homeTold = state.connection; homeProblem = ''; keepHome(o);
+    if (!again) await syncSetups();  // what an AI app asked for is reported first
   } catch (e) {
     if (home?.me.id !== mine.id) return;
     if (e.over) forgetHome('AI apps are off for this browser. They were turned off, or this browser was removed.'); else homeProblem = e.message;
@@ -909,6 +956,14 @@ const BUILT_IN = [
 });
 let versions = [], shownSetup = null, shownAt = 0, edited = false, working = false, setupUnits, setupsKey, cooksFor;
 const every = () => [...link === demo ? demo.versions : [], ...BUILT_IN, ...versions], versionsOf = setup => every().filter(v => v.setup === setup);
+// Oldest first. The version on show stays the same one, even when others arrive before it.
+function setVersions(all) {
+  const shown = versionsOf(shownSetup)[shownAt]?.id;
+  versions = all.sort((a, b) => a.made - b.made);
+  const at = versionsOf(shownSetup).findIndex(v => v.id === shown);
+  if (at >= 0) shownAt = at;
+  drawSetups();
+}
 const title = v => (v.demo ? 'Demo: ' : '') + ([v.meat, v.cut].filter(Boolean).join(', ') || 'Setup');
 const numbered = v => { const n = versionsOf(v.setup).findIndex(x => x.id === v.id); return title(v) + (n < 0 ? '' : `, version ${n + 1}`); };
 const setupProbes = [1, 2].map(n => {
@@ -935,6 +990,7 @@ function drawSetups() {
   if (key !== setupsKey) { setupsKey = key; $('setup').replaceChildren(...options.map(([value, textContent]) => el('option', {value, textContent})), el('option', {value: 'new', textContent: 'New setup…'})); }
   $('setup').value = fresh ? 'new' : shownSetup;
   $('version').textContent = fresh ? 'New' : `${shownAt + 1}/${all.length}`;
+  const by = all[shownAt]?.by; $('madeBy').hidden = !by || edited; $('madeBy').textContent = by ? `Saved by ${by}, an AI app. Check it before you cook from it.` : '';
   $('setup').disabled = working || edited; $('older').disabled = working || edited || shownAt < 1; $('newer').disabled = working || edited || shownAt >= all.length - 1;
   if (setupUnits !== F()) { setupUnits = F(); for (const q of setupProbes) for (const i of [q.high, q.low]) i.value = i.c == null ? '' : set(i.c); }
   for (const q of setupProbes) {
@@ -965,7 +1021,8 @@ async function listCooks() {
 }
 $('setups').onclick = () => {
   $('setupSay').textContent = ''; cooksFor = null; $('cooking').showModal();
-  if (link !== local) shelf.kept('setups').then(all => { versions = all; drawSetups(); }, e => { $('setupSay').textContent = e.message + '.'; });  // another tab may have saved some
+  if (link !== local) shelf.kept('setups').then(setVersions, e => { $('setupSay').textContent = e.message + '.'; });  // another tab may have saved some
+  sendHome(0);  // an AI app may have added some
   if (edited) return drawSetups();
   const now = recording()?.version ?? versions.at(-1) ?? BUILT_IN[0], at = versionsOf(now.setup).findIndex(v => v.id === now.id);
   if (shownSetup && !recording()) showSetup(shownSetup, shownAt); else showSetup(now.setup, at < 0 ? undefined : at);
@@ -1234,6 +1291,14 @@ $('aiOff').onclick = aiStep('aiOff', async () => {
 });
 $('aiNewCode').onclick = aiStep('aiNewCode', async () => { const {code, seconds} = await askHome('pair'); aiCode = {code, until: Date.now() + seconds * 1000, apps: home.apps?.length ?? 0}; });
 $('aiControl').onchange = aiStep('aiControl', async () => { const on = $('aiControl').checked; keepHome(await askHome('control', {on})); $('aiSay').textContent = on ? 'AI apps can now change alarms.' : 'AI apps can’t change alarms now. Alarms they set stay set.'; });
+$('aiSetups').onchange = aiStep('aiSetups', async () => {
+  const on = $('aiSetups').checked;
+  while (homeBusy) await new Promise(r => setTimeout(r, 100));
+  if (!home) return;
+  keepHome(await askHome('setups', {on})); setupsSynced = setupsProblem = '';
+  $('aiSay').textContent = on ? 'AI apps can now read your setups and add new ones.' : 'AI apps can’t read your setups now, and the copy on the server is deleted.';
+  sendHome(0);
+});
 $('aiSaveName').onclick = aiStep('aiSaveName', async () => { keepHome(await askHome('rename', {name: $('aiRename').value})); $('aiRename').value = home.name; $('aiSay').textContent = 'Name saved.'; });
 $('aiCopy').onclick = async () => {
   try { await navigator.clipboard.writeText($('aiAddress').value); $('aiSay').textContent = 'Address copied.'; }
@@ -1256,7 +1321,10 @@ function drawAi() {
   const code = aiCode?.until > Date.now() && apps.length <= aiCode.apps ? aiCode : null;  // a new app means that it was used
   $('aiNow').textContent = homeProblem ? homeProblem + '. Trying again.' : `${home.name ?? 'This thermometer'}: ${homeTold === 'connected' ? 'readings are being sent.' : 'no readings are being sent. Connect the thermometer to start.'}`;
   $('aiControl').checked = !!home.control; $('aiControl').disabled = !owner;
-  $('aiControlSay').textContent = owner ? 'They can set, turn off and snooze alarms. The probe shows which app set its alarm.' : 'Only the browser that turned on AI apps can change this.';
+  $('aiControlSay').textContent = owner ? 'They can set, turn off and snooze alarms, and start a cook from a setup. The probe shows which app set its alarm.' : 'Only the browser that turned on AI apps can change this.';
+  $('aiSetups').checked = !!home.setups; $('aiSetups').disabled = !owner;
+  $('aiSetupsSay').textContent = !owner ? 'Only the browser that turned on AI apps can change this.' : home.setups && setupsProblem ? `Your setups aren’t up to date there. ${setupsProblem}. Trying again.`
+    : `Copies your setups, with their notes, to ${host}. What an app reads goes to the company behind it. Apps can add versions, marked with their name, but can’t change or delete any. Turning this off deletes the copy there.`;
   $('aiOwner').hidden = !owner; $('aiOthers').hidden = !others.length;
   $('aiAddress').value = homeSite + '/api/mcp';
   $('aiCode').hidden = !code; if (code) $('aiCode').textContent = code.code.slice(0, 4) + '-' + code.code.slice(4);
@@ -1474,7 +1542,7 @@ async function poll() {
       if (s.id && s.id !== charted) { if (charted) { history = []; h.length = 0; } charted = s.id; }  // another thermometer, another chart
       history.push(...h);
     }
-    if (from === local && S.setups != null && S.setups !== versions.length) versions = await local.kept('setups');
+    if (from === local && S.setups != null && S.setups !== versions.length) setVersions(await local.kept('setups'));
   } catch (e) {
     if (from !== link) return;
     if (e.over) return leaveCook(e.message);

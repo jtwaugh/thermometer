@@ -37,6 +37,17 @@ const alarm = () => use(first.access_token, 'set_alarm', {probe: 1, mode: 'targe
 await ask('control', me, {on: true});
 const set = await alarm();
 expect('an app changes alarms only once the owner allows it', [/hasn’t let/.test(JSON.stringify(refusal)), await ask('control', sender.me, {on: true}), set.result, asked], [true, 403, 'The thermometer confirmed the alarm', ['alarm', 'Test']]);
+const app = (name, args) => use(first.access_token, name, args), pork = {food: 'Pork', cut: 'Shoulder', probe_1: {place: 'Center', alarm: 'target', high_c: 93}};
+const before = await app('save_setup', pork), mine = {id: crypto.randomUUID(), setup: crypto.randomUUID(), made: time + 50, meat: 'Pork', cut: 'Belly', roles: ['Center', ''], alarms: [{mode: 'target', high: 90}, {mode: 'off'}], rest: 10, notes: 'Mine'};
+const {setups: on} = await ask('setups', me, {on: true}), {want} = await ask('sync', me, {have: [mine.id]}), {n} = await ask('sync', me, {have: [mine.id], versions: [mine]});
+const next = await app('save_setup', {from_version: mine.id, probe_1: {place: 'Center', alarm: 'target', high_c: 60}, notes: 'Lower'}), back2 = await ask('sync', me, {have: [mine.id]});
+expect('an app adds a version only once the owner shares setups, and the owner gets it', [/hasn’t shared/.test(before.error), on, want, n, next.version, next.warnings.length, next.rest_minutes, back2.versions.map(v => [v.setup === mine.setup, v.alarms[0].high, v.by]), await ask('sync', sender.me, {have: []})],
+  [true, {n: 0}, [mine.id], 1, 2, 1, 10, [[true, 60, 'Test']], 403]);
+expect('it finds every version', [(await app('read_setups', {search: 'pork belly'})).setups.map(s => s.versions), (await app('read_setups', {setup_id: mine.setup})).versions.map(v => v.notes)], [[2], ['Mine', 'Lower']]);
+asked = [];
+let sentCook;
+meanwhile = async () => { const {ask: a} = await push(); if (a) { sentCook = [a.path, a.body.version.id === next.version_id]; await push({did: {id: a.id, error: ''}}); } };
+expect('it starts a cook from one', [/recorded/.test((await app('start_cook', {version_id: next.version_id})).result), sentCook], [true, ['cook', true]]);
 meanwhile = () => {};
 time += 40;
 const seen = await use(first.access_token, 'read_temperatures', {thermometer: 'smoker'});
@@ -49,6 +60,7 @@ expect('a renewal note used again later signs the app out', [await renew(first.r
 const third = await token({grant_type: 'authorization_code', code: await allow({me}), code_verifier: verifier}), {apps} = await ask('list', me);
 await ask('remove', me, {app: apps[0].id});
 expect('a removed app is out at once', [apps.length, await use(third.access_token, 'find_thermometers'), await renew(third.refresh_token)], [1, 401, 400]);
+expect('unsharing setups deletes them', [(await ask('setups', me, {on: false})).setups, [...store.files.keys()].filter(k => k.endsWith('/setups'))], [null, []]);
 await ask('stop', me);
 expect('turning it off deletes everything', [...store.files.keys()].filter(k => !k.startsWith('temp/rate/')), []);
 process.exit(failed ? 1 : 0);
