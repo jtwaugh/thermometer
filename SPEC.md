@@ -161,7 +161,7 @@ It leaves room for accounts:
 
 ### 7. MCP on the Mac
 
-- There are five tools: read temperatures, read history, read setups and cooks, set alarm, and snooze.
+- There are six tools: read temperatures, read history, read setups and cooks, set alarm, snooze, and light up the screen.
 - The server uses the Mac app's existing calls, never opens its own Bluetooth connection, and works only for programs on the Mac.
 - Every answer includes the age of the reading. The dashboard shows any alarm that an AI app set.
 

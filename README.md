@@ -78,7 +78,7 @@ For the Claude desktop app, open **Settings**, **Developer**, **Edit Config**, a
 
 Then start the dashboard, connect the thermometer, and ask, for example, "How hot is probe 1?" or "Set probe 2 to ring at 74 °C."
 
-- It can read temperatures, history, setups and cooks, set or turn off an alarm, and snooze. It can't connect, disconnect or change anything else.
+- It can read temperatures, history, setups and cooks, set or turn off an alarm, snooze, and light up the thermometer's screen. It can't connect, disconnect or change anything else.
 - Every answer says how old the latest reading is, and warns when that is over 30 seconds.
 - The dashboard names the AI app on any probe whose alarm it set or turned off, until that alarm changes again.
 - It works only while the dashboard is running, and nothing outside this Mac can reach it. What the AI app reads goes to that app's own service, as with anything else you ask it.

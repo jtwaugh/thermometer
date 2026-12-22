@@ -148,8 +148,9 @@ func check() -> Never {
     _ = ask("initialize", ["clientInfo": ["name": "claude"]])
     let told = ((ask("tools/call", ["name": "set_alarm", "arguments": ["probe": 2, "mode": "range", "high_c": 135, "low_c": 100]])["content"] as? [[String: Any]])?[0]["text"] as? String) ?? ""
     let answered = (try? JSONSerialization.jsonObject(with: Data(told.utf8))) as? [String: Any], aiSet = setBy()
+    let lit = ask("tools/call", ["name": "light_screen"])["isError"] as? Bool == false
     _ = w.post("alarm", ["probe": 2, "mode": "off"])
-    expect("an AI app sets an alarm, hears the reading's age, and is named until the alarm changes", [aiSet, setBy(), "\(answered?["reading_age_seconds"] ?? "no age")", "\(answered?["error"] ?? "no error")"], ["claude", "nobody", "0", "no error"])
+    expect("an AI app lights the screen, sets an alarm, hears the reading's age, and is named until the alarm changes", ["\(lit)", aiSet, setBy(), "\(answered?["reading_age_seconds"] ?? "no age")", "\(answered?["error"] ?? "no error")"], ["true", "claude", "nobody", "0", "no error"])
     expect("saves versions, never changes one, and starts one cook", versions.map { w.post("setups", $0) } + [w.post("setups", versions[0]), w.post("cook/start", ["version": versions[1]]), w.post("cook/start", ["version": versions[0]])], [200, 200, 409, 200, 409])
     for h in 1...11 {
         w.clock.advance(start + Double(h) * 3600 - w.clock.now)
